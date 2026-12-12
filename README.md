@@ -14,7 +14,8 @@ Home screen pages, with round icons and names, over your own wallpaper.
 - Long-press and drag an icon to move it; drag to the screen edge to move it to another page.
 - Drop an icon on another icon to make a folder. Tap the folder name to rename it.
 - Long-press an icon without moving it: App info, Remove from Home, Uninstall.
-- Long-press an empty spot: Wallpaper, Home settings, Lock layout.
+- Long-press an empty spot: **Home settings, Widgets, Wallpapers**, Lock layout.
+- **Widgets**: add any widget from your apps, then long-press it to move it, **Resize** it or **Remove** it.
 
 ### Home settings (saved permanently)
 - **App icon badges**: Dots / Numbers / Off (needs notification access).

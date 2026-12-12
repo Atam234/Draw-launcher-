@@ -5,8 +5,25 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 
-/** Isang pahina ng home screen: nakapirming grid ng mga cell (columns x rows). */
+/**
+ * One Home screen page: a fixed grid of cells (columns x rows). Children either carry
+ * {@link LayoutParams} (cell position + span, used for icons and widgets) or are laid out
+ * one cell each in order.
+ */
 public class CellLayout extends ViewGroup {
+
+    public static class LayoutParams extends ViewGroup.LayoutParams {
+        int x, y, w, h;
+
+        public LayoutParams(int x, int y, int w, int h) {
+            super(MATCH_PARENT, MATCH_PARENT);
+            this.x = x;
+            this.y = y;
+            this.w = Math.max(1, w);
+            this.h = Math.max(1, h);
+        }
+    }
+
     private int cols = 5;
     private int rows = 5;
     float lastX, lastY;
@@ -25,8 +42,6 @@ public class CellLayout extends ViewGroup {
         }
     }
 
-    int getCols() { return cols; }
-
     private int cellW(int width) {
         return (width - getPaddingLeft() - getPaddingRight()) / cols;
     }
@@ -35,16 +50,23 @@ public class CellLayout extends ViewGroup {
         return (height - getPaddingTop() - getPaddingBottom()) / rows;
     }
 
+    private LayoutParams paramsFor(View c, int index) {
+        ViewGroup.LayoutParams p = c.getLayoutParams();
+        if (p instanceof LayoutParams) return (LayoutParams) p;
+        return new LayoutParams(index % cols, index / cols, 1, 1);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int w = MeasureSpec.getSize(widthMeasureSpec);
         int h = MeasureSpec.getSize(heightMeasureSpec);
-        int cw = cellW(w);
-        int ch = cellH(h);
-        int ws = MeasureSpec.makeMeasureSpec(Math.max(0, cw), MeasureSpec.EXACTLY);
-        int hs = MeasureSpec.makeMeasureSpec(Math.max(0, ch), MeasureSpec.EXACTLY);
+        int cw = Math.max(0, cellW(w));
+        int ch = Math.max(0, cellH(h));
         for (int i = 0; i < getChildCount(); i++) {
-            getChildAt(i).measure(ws, hs);
+            View c = getChildAt(i);
+            LayoutParams lp = paramsFor(c, i);
+            c.measure(MeasureSpec.makeMeasureSpec(cw * lp.w, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(ch * lp.h, MeasureSpec.EXACTLY));
         }
         setMeasuredDimension(w, h);
     }
@@ -55,26 +77,37 @@ public class CellLayout extends ViewGroup {
         int ch = cellH(b - t);
         for (int i = 0; i < getChildCount(); i++) {
             View c = getChildAt(i);
-            int col = i % cols;
-            int row = i / cols;
-            int x = getPaddingLeft() + col * cw;
-            int y = getPaddingTop() + row * ch;
-            c.layout(x, y, x + cw, y + ch);
+            LayoutParams lp = paramsFor(c, i);
+            int x = getPaddingLeft() + lp.x * cw;
+            int y = getPaddingTop() + lp.y * ch;
+            c.layout(x, y, x + cw * lp.w, y + ch * lp.h);
         }
     }
 
-    /** Ang cell index sa puntong ito, o -1. */
+    /** The cell index at this point, or -1. */
     int cellAt(float x, float y) {
         int cw = cellW(getWidth());
         int ch = cellH(getHeight());
         if (cw <= 0 || ch <= 0) return -1;
-        int col = (int) ((x - getPaddingLeft()) / cw);
-        int row = (int) ((y - getPaddingTop()) / ch);
+        int col = (int) Math.floor((x - getPaddingLeft()) / cw);
+        int row = (int) Math.floor((y - getPaddingTop()) / ch);
         if (col < 0 || row < 0 || col >= cols || row >= rows) return -1;
         return row * cols + col;
     }
 
-    /** Kung malapit ang punto sa gitna ng icon ng cell (para gumawa ng folder). */
+    /** The child view at this point, or null. */
+    View childAt(float x, float y) {
+        for (int i = getChildCount() - 1; i >= 0; i--) {
+            View c = getChildAt(i);
+            if (c.getVisibility() == VISIBLE && x >= c.getLeft() && x < c.getRight()
+                    && y >= c.getTop() && y < c.getBottom()) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** Whether the point is close to the middle of the cell's icon (to make a folder). */
     boolean isNearIcon(int cell, float x, float y, int iconTop, int iconSize) {
         int cw = cellW(getWidth());
         int ch = cellH(getHeight());
