@@ -58,7 +58,7 @@
         <SwitchPreference
             android:key="show_uninstall"
             android:title="Show Uninstall in menus"
-            android:summary="Off: apps can't be uninstalled from the Home screen"
+            android:summary="Off: apps cannot be uninstalled from the Home screen"
             android:defaultValue="false" />
         <SwitchPreference
             android:key="suggestion_bar"
