@@ -16,13 +16,26 @@ android {
         versionName "1.0.${buildNumber}"
     }
 
+    def permanentKey = System.getenv("LAUNCHER_KEYSTORE")
+    signingConfigs {
+        permanent {
+            if (permanentKey) {
+                storeFile file(permanentKey)
+                storePassword System.getenv("LAUNCHER_KEYSTORE_PASSWORD")
+                keyAlias "launcher"
+                keyPassword System.getenv("LAUNCHER_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            // Permanent key (GitHub secret) so updates install over the old version.
+            signingConfig permanentKey ? signingConfigs.permanent : signingConfigs.debug
         }
     }
 

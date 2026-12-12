@@ -20,7 +20,21 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Restore permanent signing key
+        env:
+          KS_B64: ${{ secrets.LAUNCHER_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/launcher.jks"
+            echo "LAUNCHER_KEYSTORE=$RUNNER_TEMP/launcher.jks" >> "$GITHUB_ENV"
+            echo "Using permanent signing key"
+          else
+            echo "::warning::No LAUNCHER_KEYSTORE_B64 secret, signing with a temporary debug key"
+          fi
+
       - name: Build release APK
+        env:
+          LAUNCHER_KEYSTORE_PASSWORD: ${{ secrets.LAUNCHER_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
@@ -39,4 +53,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: DrawLauncher.apk
           body: |
-            I-download ang **DrawLauncher.apk** sa ibaba at i-install sa iyong Android phone.
+            Download **DrawLauncher.apk** below and install it on your Android phone.

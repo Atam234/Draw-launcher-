@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:title="Appearance">
+        <ListPreference
+            android:key="icon_badges"
+            android:title="App icon badges"
+            android:summary="%s"
+            android:defaultValue="dots"
+            android:entries="@array/badge_entries"
+            android:entryValues="@array/badge_values" />
+        <ListPreference
+            android:key="icon_size"
+            android:title="Desktop icon size"
+            android:summary="%s"
+            android:defaultValue="large"
+            android:entries="@array/icon_size_entries"
+            android:entryValues="@array/icon_size_values" />
+        <ListPreference
+            android:key="grid_columns"
+            android:title="Home screen grid"
+            android:summary="%s"
+            android:defaultValue="5"
+            android:entries="@array/grid_entries"
+            android:entryValues="@array/grid_values" />
+        <SwitchPreference
+            android:key="show_labels"
+            android:title="Show app names"
+            android:summary="Display the name under each icon"
+            android:defaultValue="true" />
+        <Preference
+            android:key="wallpaper"
+            android:title="Wallpaper"
+            android:summary="Change the Home screen wallpaper" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Home screen">
+        <SwitchPreference
+            android:key="add_new_apps"
+            android:title="Add icon to Home screen"
+            android:summary="For new apps"
+            android:defaultValue="true" />
+        <SwitchPreference
+            android:key="allow_rotation"
+            android:title="Allow Home screen rotation"
+            android:summary="When phone is rotated"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="lock_layout"
+            android:title="Lock Home screen layout"
+            android:summary="Prevent icons from being moved or removed"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="suggestion_bar"
+            android:title="App suggestion bar"
+            android:summary="Display frequently used apps at the top of the Home screen"
+            android:defaultValue="false" />
+        <MultiSelectListPreference
+            android:key="hidden"
+            android:title="Hidden apps"
+            android:summary="Choose apps to hide from the Home screen" />
+        <Preference
+            android:key="sort_az"
+            android:title="Sort apps alphabetically"
+            android:summary="Rearrange all icons A to Z and remove folders" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Gestures">
+        <ListPreference
+            android:key="swipe_down"
+            android:title="Swipe downwards on home screen"
+            android:summary="%s"
+            android:defaultValue="notifications"
+            android:entries="@array/gesture_entries"
+            android:entryValues="@array/gesture_values" />
+        <ListPreference
+            android:key="swipe_up"
+            android:title="Swipe upwards on home screen"
+            android:summary="%s"
+            android:defaultValue="search"
+            android:entries="@array/gesture_entries"
+            android:entryValues="@array/gesture_values" />
+        <ListPreference
+            android:key="double_tap"
+            android:title="Double tap on home screen"
+            android:summary="%s"
+            android:defaultValue="none"
+            android:entries="@array/gesture_entries"
+            android:entryValues="@array/gesture_values" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="System">
+        <Preference
+            android:key="default_launcher"
+            android:title="Default home app"
+            android:summary="Make Draw Launcher your Home screen" />
+        <Preference
+            android:key="about"
+            android:title="About"
+            android:selectable="false" />
+    </PreferenceCategory>
+</PreferenceScreen>

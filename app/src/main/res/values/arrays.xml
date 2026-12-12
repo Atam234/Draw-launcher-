@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="badge_entries">
+        <item>Dots</item>
+        <item>Numbers</item>
+        <item>Off</item>
+    </string-array>
+    <string-array name="badge_values">
+        <item>dots</item>
+        <item>numbers</item>
+        <item>off</item>
+    </string-array>
+    <string-array name="icon_size_entries">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
+        <item>Extra large</item>
+    </string-array>
+    <string-array name="icon_size_values">
+        <item>small</item>
+        <item>medium</item>
+        <item>large</item>
+        <item>xlarge</item>
+    </string-array>
+    <string-array name="grid_entries">
+        <item>4 columns</item>
+        <item>5 columns</item>
+        <item>6 columns</item>
+    </string-array>
+    <string-array name="grid_values">
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+    </string-array>
+    <string-array name="gesture_entries">
+        <item>Notification panel</item>
+        <item>App search</item>
+        <item>Home settings</item>
+        <item>Nothing</item>
+    </string-array>
+    <string-array name="gesture_values">
+        <item>notifications</item>
+        <item>search</item>
+        <item>settings</item>
+        <item>none</item>
+    </string-array>
+</resources>

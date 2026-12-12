@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Draw Launcher</string>
-    <string name="search_hint">Hanapin ang app o sa web</string>
-    <string name="voice">Boses</string>
-    <string name="clear">Burahin</string>
+    <string name="search_hint">Search apps</string>
+    <string name="clear">Clear</string>
+    <string name="home_settings">Home settings</string>
+    <string name="badge_service">App icon badges</string>
 </resources>
