@@ -21,7 +21,7 @@ public class BlackScreenTile extends TileService {
     @SuppressWarnings("deprecation")
     public void onClick() {
         if (FloatingService.blackShowing) {
-            FloatingService.start(this, FloatingService.ACTION_BLACK_OFF);
+            FloatingService.blackScreenOff(this);
             return;
         }
         Intent i = new Intent(this, TrampolineActivity.class)

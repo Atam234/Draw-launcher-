@@ -80,8 +80,8 @@ public class SettingsActivity extends Activity {
                 FloatingService.blackScreen(getActivity());
                 return true;
             });
-            findPreference("usage_access").setOnPreferenceClickListener(p -> {
-                open(RecentApps.accessSettings());
+            findPreference("nav_service").setOnPreferenceClickListener(p -> {
+                showNavServiceHelp();
                 return true;
             });
             findPreference("default_launcher").setOnPreferenceClickListener(p -> {
@@ -142,8 +142,9 @@ public class SettingsActivity extends Activity {
         public void onResume() {
             super.onResume();
             prefs().registerOnSharedPreferenceChangeListener(this);
-            findPreference("usage_access").setSummary(RecentApps.hasAccess(getActivity())
-                    ? "Allowed" : "Allow Usage access so recent apps can be shown");
+            findPreference("nav_service").setSummary(NavAccessibilityService.isEnabled(getActivity())
+                    ? "On: app switcher, Back/Home buttons, floating window and black screen work"
+                    : "Off. Tap to turn on (recommended): makes the app switcher, floating window and black screen work on any phone");
             FloatingService.sync(getActivity());
         }
 
@@ -163,12 +164,8 @@ public class SettingsActivity extends Activity {
                 open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             }
             if (("floating_bubble".equals(key) || "audio_mode".equals(key)) && sp.getBoolean(key, false)) {
-                if (!android.provider.Settings.canDrawOverlays(getActivity())) {
-                    toast("Allow \"Display over other apps\" for Draw Launcher");
-                    open(FloatingService.overlaySettings(getActivity()));
-                } else if ("floating_bubble".equals(key) && !RecentApps.hasAccess(getActivity())) {
-                    toast("Allow Usage access so the floating window can show recent apps");
-                    open(RecentApps.accessSettings());
+                if (!NavAccessibilityService.isEnabled(getActivity())) {
+                    showNavServiceHelp();
                 }
                 if (android.os.Build.VERSION.SDK_INT >= 33
                         && android.provider.Settings.canDrawOverlays(getActivity())) {
@@ -178,6 +175,27 @@ public class SettingsActivity extends Activity {
             }
             FloatingService.sync(getActivity());
             bump();
+        }
+
+        private void showNavServiceHelp() {
+            new android.app.AlertDialog.Builder(getActivity())
+                    .setTitle("Turn on Draw Launcher Navigation")
+                    .setMessage("1. Tap \"Open Accessibility\".\n"
+                            + "2. Find \"Draw Launcher Navigation\" (it may be under \"Installed apps\" or \"Downloaded apps\").\n"
+                            + "3. Turn it on and allow.\n\n"
+                            + "This makes the app switcher, Back/Home buttons, floating window and black screen work. "
+                            + "An Accessibility button may also appear in your navigation bar: tap it to switch apps.\n\n"
+                            + "If your phone says the setting is restricted: open App info for Draw Launcher, tap the ⋮ menu, "
+                            + "choose \"Allow restricted settings\", then try again.")
+                    .setPositiveButton("Open Accessibility",
+                            (d, w) -> open(NavAccessibilityService.settingsIntent()))
+                    .setNeutralButton("Use overlay instead", (d, w) -> {
+                        if (!android.provider.Settings.canDrawOverlays(getActivity())) {
+                            open(FloatingService.overlaySettings(getActivity()));
+                        }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
         }
 
         private SharedPreferences prefs() {

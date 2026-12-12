@@ -38,6 +38,7 @@
         <item>Home settings</item>
         <item>Recent apps</item>
         <item>Black screen (audio keeps playing)</item>
+        <item>Lock screen</item>
         <item>Nothing</item>
     </string-array>
     <string-array name="gesture_values">
@@ -46,6 +47,7 @@
         <item>settings</item>
         <item>recents</item>
         <item>black</item>
+        <item>lock</item>
         <item>none</item>
     </string-array>
 </resources>

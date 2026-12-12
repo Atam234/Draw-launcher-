@@ -76,6 +76,10 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Floating window &amp; audio">
+        <Preference
+            android:key="nav_service"
+            android:title="Draw Launcher Navigation"
+            android:summary="Recommended. Turn on in Accessibility for the app switcher, Back/Home buttons, floating window and black screen on any phone" />
         <SwitchPreference
             android:key="floating_bubble"
             android:title="Floating window"
@@ -90,10 +94,7 @@
             android:key="black_now"
             android:title="Black screen"
             android:summary="Screen goes black and touch is locked, audio keeps playing. Double-tap to wake. Also in Quick Settings." />
-        <Preference
-            android:key="usage_access"
-            android:title="Recent apps access"
-            android:summary="Allow Usage access so recent apps can be shown" />
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Gestures">

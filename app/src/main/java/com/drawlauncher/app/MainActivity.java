@@ -40,6 +40,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
@@ -150,6 +151,15 @@ public class MainActivity extends Activity {
     private boolean extraPage;
     private int edgeDir;
     private Runnable edgeRunnable;
+
+    // Dragging an app inside an open folder
+    private HomeItem folderDragFolder;
+    private AppItem folderDragApp;
+    private View folderDragView;
+    private Dialog folderDragDialog;
+    private boolean folderDragLeft;
+    private boolean folderDragMoved;
+    private boolean folderDragNoMove;
 
     /** Where a Home screen item sits: page and cell rectangle. */
     private static final class Placement {
@@ -1207,11 +1217,13 @@ public class MainActivity extends Activity {
                 launch(a);
             });
             cell.setOnLongClickListener(v -> {
-                showFolderAppMenu(v, folder, a, dialog);
+                if (lockLayout || !home.contains(folder)) showFolderAppMenu(v, folder, a, dialog);
+                else startFolderDrag(v, folder, a, dialog);
                 return true;
             });
             grid.addView(cell);
         }
+        box.setOnDragListener((v, e) -> onFolderDrag(e, grid, folder, dialog));
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(grid, new FrameLayout.LayoutParams(
@@ -1235,6 +1247,125 @@ public class MainActivity extends Activity {
             box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220)
                     .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
+    }
+
+    // ---- Drag inside a folder: drop on another spot to reorder, drag outside to move it out ----
+
+    private void startFolderDrag(View v, HomeItem folder, AppItem app, Dialog dialog) {
+        dismissPopup();
+        folderDragFolder = folder;
+        folderDragApp = app;
+        folderDragView = v;
+        folderDragDialog = dialog;
+        folderDragLeft = false;
+        folderDragMoved = false;
+        folderDragNoMove = false;
+        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        boolean ok;
+        try {
+            ok = v.startDragAndDrop(ClipData.newPlainText("folder-app", app.label),
+                    new View.DragShadowBuilder(v), null, 0);
+        } catch (Exception e) {
+            ok = false;
+        }
+        if (ok) {
+            v.setAlpha(0.25f);
+        } else {
+            clearFolderDrag();
+            showFolderAppMenu(v, folder, app, dialog);
+        }
+    }
+
+    private boolean onFolderDrag(DragEvent e, CellLayout grid, HomeItem folder, Dialog dialog) {
+        if (folderDragApp == null || folderDragFolder != folder) {
+            return false;
+        }
+        switch (e.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+            case DragEvent.ACTION_DRAG_LOCATION:
+            case DragEvent.ACTION_DRAG_ENTERED:
+                return true;
+            case DragEvent.ACTION_DRAG_EXITED:
+                if (!folderDragLeft) leaveFolderDuringDrag();
+                return true;
+            case DragEvent.ACTION_DROP: {
+                View box = (View) grid.getParent().getParent();
+                int[] b = new int[2];
+                int[] g = new int[2];
+                box.getLocationOnScreen(b);
+                grid.getLocationOnScreen(g);
+                int cell = grid.cellAt(e.getX() + b[0] - g[0], e.getY() + b[1] - g[1]);
+                int from = folder.folderApps.indexOf(folderDragApp);
+                if (cell < 0 || cell == from || from < 0) {
+                    folderDragNoMove = cell == from;
+                } else {
+                    folder.folderApps.remove(from);
+                    folder.folderApps.add(Math.min(cell, folder.folderApps.size()), folderDragApp);
+                    folderDragMoved = true;
+                }
+                return true;
+            }
+            case DragEvent.ACTION_DRAG_ENDED:
+                if (!folderDragLeft) {
+                    if (folderDragView != null) folderDragView.setAlpha(1f);
+                    if (folderDragMoved) {
+                        layoutChanged();
+                        dialog.dismiss();
+                        openFolder(folder);
+                    } else if (folderDragNoMove && folderDragView != null) {
+                        showFolderAppMenu(folderDragView, folder, folderDragApp, dialog);
+                    }
+                } else {
+                    dialog.dismiss();
+                }
+                clearFolderDrag();
+                return true;
+        }
+        return true;
+    }
+
+    /** The app was dragged out of the folder: it becomes a Home screen drag. */
+    private void leaveFolderDuringDrag() {
+        folderDragLeft = true;
+        HomeItem folder = folderDragFolder;
+        AppItem app = folderDragApp;
+        Window w = folderDragDialog.getWindow();
+        if (w != null) {
+            // Hide the folder but keep its window until the drag ends.
+            WindowManager.LayoutParams a = w.getAttributes();
+            a.alpha = 0f;
+            a.dimAmount = 0f;
+            w.setAttributes(a);
+            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        }
+        int fi = home.indexOf(folder);
+        if (fi < 0) return;
+        folder.folderApps.remove(app);
+        HomeItem moved = HomeItem.app(app);
+        home.add(fi + 1, moved);
+        if (folder.folderApps.size() == 1) {
+            HomeItem only = HomeItem.app(folder.folderApps.get(0));
+            only.newPage = folder.newPage;
+            home.set(fi, only);
+        } else if (folder.folderApps.isEmpty()) {
+            home.remove(fi);
+        }
+        layoutChanged();
+        dragSource = home.indexOf(moved);
+        dragView = viewForIndex(dragSource);
+        if (dragView != null) dragView.setAlpha(0.25f);
+        dragChanged = true;
+        dragNoMove = false;
+    }
+
+    private void clearFolderDrag() {
+        folderDragFolder = null;
+        folderDragApp = null;
+        folderDragView = null;
+        folderDragDialog = null;
+        folderDragLeft = false;
+        folderDragMoved = false;
+        folderDragNoMove = false;
     }
 
     private void showFolderAppMenu(View anchor, HomeItem folder, AppItem app, Dialog dialog) {
@@ -1322,7 +1453,7 @@ public class MainActivity extends Activity {
     private boolean onDrag(View host, DragEvent e) {
         switch (e.getAction()) {
             case DragEvent.ACTION_DRAG_STARTED:
-                return dragSource >= 0;
+                return dragSource >= 0 || folderDragApp != null;
             case DragEvent.ACTION_DRAG_LOCATION:
                 handleEdge(e.getX(), host.getWidth());
                 updateHover(e.getX(), e.getY());
@@ -1594,11 +1725,18 @@ public class MainActivity extends Activity {
     /** Recently used apps (needs Usage access). */
     private void showRecents() {
         closeSearch();
+        NavAccessibilityService a11y = NavAccessibilityService.instance;
+        if (a11y != null) {
+            a11y.showSwitcher();
+            return;
+        }
         if (!RecentApps.hasAccess(this)) {
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Recent apps")
-                    .setMessage("To show your recent apps, allow \"Usage access\" for Draw Launcher.")
-                    .setPositiveButton("Allow", (d, w) -> openSafely(RecentApps.accessSettings()))
+                    .setMessage("To switch apps, turn on \"Draw Launcher Navigation\" in Accessibility "
+                            + "(Home settings explains how), or allow \"Usage access\".")
+                    .setPositiveButton("Accessibility", (d, w) -> openSafely(NavAccessibilityService.settingsIntent()))
+                    .setNeutralButton("Usage access", (d, w) -> openSafely(RecentApps.accessSettings()))
                     .setNegativeButton("Cancel", null)
                     .show();
             return;
@@ -1889,13 +2027,20 @@ public class MainActivity extends Activity {
             case "settings": openSettings(); break;
             case "recents": showRecents(); break;
             case "black": FloatingService.blackScreen(this); break;
+            case "lock":
+                NavAccessibilityService a11y = NavAccessibilityService.instance;
+                if (a11y == null || !a11y.lockScreen()) {
+                    Toast.makeText(this, "Turn on \"Draw Launcher Navigation\" in Home settings to lock the screen",
+                            Toast.LENGTH_LONG).show();
+                }
+                break;
             default: break;
         }
     }
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (gestures != null && dragSource < 0) gestures.onTouchEvent(ev);
+        if (gestures != null && dragSource < 0 && folderDragApp == null) gestures.onTouchEvent(ev);
         return super.dispatchTouchEvent(ev);
     }
 
