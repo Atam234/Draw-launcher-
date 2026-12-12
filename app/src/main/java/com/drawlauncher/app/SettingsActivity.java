@@ -76,6 +76,14 @@ public class SettingsActivity extends Activity {
                 }
                 return true;
             });
+            findPreference("black_now").setOnPreferenceClickListener(p -> {
+                FloatingService.blackScreen(getActivity());
+                return true;
+            });
+            findPreference("usage_access").setOnPreferenceClickListener(p -> {
+                open(RecentApps.accessSettings());
+                return true;
+            });
             findPreference("default_launcher").setOnPreferenceClickListener(p -> {
                 open(new Intent(Settings.ACTION_HOME_SETTINGS));
                 return true;
@@ -134,6 +142,9 @@ public class SettingsActivity extends Activity {
         public void onResume() {
             super.onResume();
             prefs().registerOnSharedPreferenceChangeListener(this);
+            findPreference("usage_access").setSummary(RecentApps.hasAccess(getActivity())
+                    ? "Allowed" : "Allow Usage access so recent apps can be shown");
+            FloatingService.sync(getActivity());
         }
 
         @Override
@@ -151,6 +162,21 @@ public class SettingsActivity extends Activity {
                 toast("Allow notification access for Draw Launcher to show badges");
                 open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             }
+            if (("floating_bubble".equals(key) || "audio_mode".equals(key)) && sp.getBoolean(key, false)) {
+                if (!android.provider.Settings.canDrawOverlays(getActivity())) {
+                    toast("Allow \"Display over other apps\" for Draw Launcher");
+                    open(FloatingService.overlaySettings(getActivity()));
+                } else if ("floating_bubble".equals(key) && !RecentApps.hasAccess(getActivity())) {
+                    toast("Allow Usage access so the floating window can show recent apps");
+                    open(RecentApps.accessSettings());
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 33
+                        && android.provider.Settings.canDrawOverlays(getActivity())) {
+                    getActivity().requestPermissions(
+                            new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+                }
+            }
+            FloatingService.sync(getActivity());
             bump();
         }
 

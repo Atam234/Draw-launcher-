@@ -36,12 +36,16 @@
         <item>Notification panel</item>
         <item>App search</item>
         <item>Home settings</item>
+        <item>Recent apps</item>
+        <item>Black screen (audio keeps playing)</item>
         <item>Nothing</item>
     </string-array>
     <string-array name="gesture_values">
         <item>notifications</item>
         <item>search</item>
         <item>settings</item>
+        <item>recents</item>
+        <item>black</item>
         <item>none</item>
     </string-array>
 </resources>

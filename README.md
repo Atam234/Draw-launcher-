@@ -31,6 +31,16 @@ Home screen pages, with round icons and names, over your own wallpaper.
 - **Hidden apps** and **Sort apps alphabetically**.
 - **Gestures**: swipe down, swipe up and double tap → Notification panel / App search / Home settings / Nothing.
 
+### Floating window & audio
+- **Floating window**: a draggable button over all apps. Tap it for your recent apps, Home and Black screen
+  (needs "Display over other apps" and "Usage access").
+- **Recent apps** also from the long-press menu or a gesture.
+- **Open in pop-up window** (app long-press menu) on phones that support floating app windows.
+- **Keep audio playing**: while music or video plays, the screen does not time out, so playback continues.
+- **Black screen**: the screen goes black and touch is locked while audio keeps playing; double-tap to wake.
+  Start it from the floating window, the Quick Settings tile, a gesture or Home settings.
+  Note: pressing the power button still locks the phone, and apps like YouTube pause by their own rules.
+
 App search only searches the apps on your phone. It never does web searches.
 
 ## Build

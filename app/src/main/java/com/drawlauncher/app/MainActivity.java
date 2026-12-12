@@ -303,6 +303,7 @@ public class MainActivity extends Activity {
         if (!isSearchOpen()) hideKeyboard();
         applySettingsIfChanged();
         updateSuggestions();
+        FloatingService.sync(this);
     }
 
     @Override
@@ -1182,10 +1183,12 @@ public class MainActivity extends Activity {
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, 0, 0, dp(12));
-        title.setOnClickListener(v -> {
-            dialog.dismiss();
-            renameFolder(folder);
-        });
+        if (home.contains(folder)) {
+            title.setOnClickListener(v -> {
+                dialog.dismiss();
+                renameFolder(folder);
+            });
+        }
         box.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1236,7 +1239,11 @@ public class MainActivity extends Activity {
 
     private void showFolderAppMenu(View anchor, HomeItem folder, AppItem app, Dialog dialog) {
         ActionPopup menu = new ActionPopup(this);
-        if (!lockLayout) {
+        menu.add(R.drawable.ic_popup, "Open in pop-up window", () -> {
+            dialog.dismiss();
+            launchPopup(app);
+        });
+        if (!lockLayout && home.contains(folder)) {
             menu.add(R.drawable.ic_folder, "Move out of folder", () -> {
                 dialog.dismiss();
                 int fi = home.indexOf(folder);
@@ -1539,6 +1546,7 @@ public class MainActivity extends Activity {
                 menu.add(R.drawable.ic_lock, "Layout is locked", () -> { });
             }
         } else {
+            menu.add(R.drawable.ic_popup, "Open in pop-up window", () -> launchPopup(item.app));
             menu.add(R.drawable.ic_info, "App info", () -> openAppInfo(item.app));
             if (!lockLayout) menu.add(R.drawable.ic_remove, "Remove from Home", () -> hideApp(item.app));
             if (showUninstall) menu.add(R.drawable.ic_delete, "Uninstall", () -> uninstall(item.app));
@@ -1549,6 +1557,7 @@ public class MainActivity extends Activity {
     private void showSearchResultMenu(View anchor, AppItem app) {
         boolean hidden = prefs.getStringSet(KEY_HIDDEN, Collections.emptySet()).contains(app.key());
         ActionPopup menu = new ActionPopup(this);
+        menu.add(R.drawable.ic_popup, "Open in pop-up window", () -> launchPopup(app));
         menu.add(R.drawable.ic_info, "App info", () -> openAppInfo(app));
         if (hidden) menu.add(R.drawable.ic_add, "Add to Home screen", () -> unhideApp(app));
         if (showUninstall) menu.add(R.drawable.ic_delete, "Uninstall", () -> uninstall(app));
@@ -1562,6 +1571,7 @@ public class MainActivity extends Activity {
                 .add(R.drawable.ic_settings, "Home settings", this::openSettings)
                 .add(R.drawable.ic_widgets, "Widgets", this::showWidgetPicker)
                 .add(R.drawable.ic_wallpaper, "Wallpapers", this::openWallpapers)
+                .add(R.drawable.ic_recents, "Recent apps", this::showRecents)
                 .add(R.drawable.ic_lock, lockLayout ? "Unlock layout" : "Lock layout", () -> {
                     lockLayout = !lockLayout;
                     prefs.edit().putBoolean("lock_layout", lockLayout).apply();
@@ -1579,6 +1589,64 @@ public class MainActivity extends Activity {
         dismissPopup();
         menu.animated(motion);
         popup = menu.showAt(root, screenX, screenY);
+    }
+
+    /** Recently used apps (needs Usage access). */
+    private void showRecents() {
+        closeSearch();
+        if (!RecentApps.hasAccess(this)) {
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Recent apps")
+                    .setMessage("To show your recent apps, allow \"Usage access\" for Draw Launcher.")
+                    .setPositiveButton("Allow", (d, w) -> openSafely(RecentApps.accessSettings()))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        List<AppItem> list = new ArrayList<>();
+        for (String pkg : RecentApps.packages(this, 12)) {
+            for (AppItem a : installed.values()) {
+                if (a.component.getPackageName().equals(pkg)) {
+                    list.add(a);
+                    break;
+                }
+            }
+        }
+        if (list.isEmpty()) {
+            Toast.makeText(this, "No recent apps yet", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        openFolder(HomeItem.folder("Recent apps", list));
+    }
+
+    /** Opens an app in a floating (freeform) window where the phone supports it. */
+    private void launchPopup(AppItem item) {
+        boolean supported = getPackageManager()
+                .hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
+                || Settings.Global.getInt(getContentResolver(), "enable_freeform_support", 0) != 0;
+        if (!supported) {
+            Toast.makeText(this, "This phone does not allow pop-up windows for other apps. "
+                    + "Turn on \"Floating window\" in Home settings instead.", Toast.LENGTH_LONG).show();
+        }
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        android.graphics.Rect bounds = new android.graphics.Rect(dm.widthPixels / 12, dm.heightPixels / 6,
+                dm.widthPixels * 11 / 12, dm.heightPixels * 3 / 5);
+        android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic().setLaunchBounds(bounds);
+        try {
+            android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class)
+                    .invoke(options, 5 /* freeform */);
+        } catch (Throwable ignored) {
+        }
+        Intent i = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(item.component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i, options.toBundle());
+            countLaunch(item);
+        } catch (Exception e) {
+            launch(item);
+        }
     }
 
     /** Page swipe effect and icon press feedback, only when Motion is on. */
@@ -1819,6 +1887,8 @@ public class MainActivity extends Activity {
             case "notifications": expandNotifications(); break;
             case "search": openSearch(); break;
             case "settings": openSettings(); break;
+            case "recents": showRecents(); break;
+            case "black": FloatingService.blackScreen(this); break;
             default: break;
         }
     }

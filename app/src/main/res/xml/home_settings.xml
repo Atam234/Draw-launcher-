@@ -75,6 +75,27 @@
             android:summary="Rearrange all icons A to Z and remove folders" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Floating window &amp; audio">
+        <SwitchPreference
+            android:key="floating_bubble"
+            android:title="Floating window"
+            android:summary="A floating button over all apps. Tap it for recent apps, Home and Black screen. Drag it anywhere."
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="audio_mode"
+            android:title="Keep audio playing"
+            android:summary="While music or video plays, the screen does not turn off by itself, so playback continues"
+            android:defaultValue="false" />
+        <Preference
+            android:key="black_now"
+            android:title="Black screen"
+            android:summary="Screen goes black and touch is locked, audio keeps playing. Double-tap to wake. Also in Quick Settings." />
+        <Preference
+            android:key="usage_access"
+            android:title="Recent apps access"
+            android:summary="Allow Usage access so recent apps can be shown" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="Gestures">
         <ListPreference
             android:key="swipe_down"
