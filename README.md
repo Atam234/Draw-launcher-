@@ -10,12 +10,14 @@ may madilim na search bar sa itaas at mga bilog na icon na may pangalan sa ilali
    (O: Settings → Apps → Default apps → Home app → Draw Launcher.)
 
 ## Mga feature
-- Lahat ng app sa iisang screen, naka-ayos ayon sa alpabeto; kusang nag-a-update kapag may na-install/na-uninstall.
-- Search bar: mag-type para i-filter ang mga app; Enter = buksan ang app (kung isa lang) o maghanap sa web. Mic = voice search.
-- **Pindutin nang matagal ang app**: Ilagay sa itaas, Itago, Impormasyon ng app, I-uninstall.
-- **Pindutin nang matagal ang bakanteng lugar**: Palitan ang wallpaper, bilang ng column (4/5/6), ipakita ang nakatago, default launcher, settings.
-- Mag-swipe pababa sa itaas = notification panel. Mag-swipe pataas sa ibaba = search.
-- Ginagamit ang wallpaper ng phone mo.
+- **Tunay na home screen, walang drawer**: lahat ng app ay nakalagay mismo sa mga pahina ng home screen. Mag-swipe pakaliwa/pakanan para lumipat ng pahina.
+- **Ilipat ang app**: pindutin nang matagal at i-drag kahit saan. Dalhin sa gilid ng screen para lumipat ng pahina.
+- **Gumawa ng folder**: i-drag ang isang app at ipatong sa ibang app. I-tap ang pangalan ng folder para palitan ito.
+- Ang bagong install na app ay kusang napupunta sa dulo ng home screen.
+- **Pindutin nang matagal (nang hindi ginagalaw)** ang app: Impormasyon ng app, Alisin sa home (itago), I-uninstall.
+- **Pindutin nang matagal ang bakanteng lugar**: wallpaper, bilang ng column, ayusin ayon sa alpabeto, ibalik ang nakatago, default launcher, settings.
+- Search bar sa itaas: hanapin ang app o sa web; mic para sa voice search.
+- Swipe pababa = notifications. Swipe pataas = search.
 
 ## Pag-build
 `./gradlew assembleRelease` (kailangan ng Android SDK). Kusang nagbu-build ang GitHub Actions sa bawat push.

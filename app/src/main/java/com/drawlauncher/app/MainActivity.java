@@ -1,9 +1,12 @@
 package com.drawlauncher.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -12,6 +15,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,23 +27,44 @@ import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.TypedValue;
+import android.view.DragEvent;
 import android.view.GestureDetector;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MotionEvent;
+import android.view.SubMenu;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.viewpager2.widget.ViewPager2;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,50 +73,98 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Launcher na walang app drawer: lahat ng app ay nasa iisang home screen.
+ * Home screen launcher na walang app drawer: lahat ng app ay nakalagay mismo sa mga pahina
+ * ng home screen. Pindutin nang matagal at i-drag para ilipat, o ipatong sa ibang app para
+ * gumawa ng folder.
  */
 public class MainActivity extends Activity {
 
     private static final String PREFS = "launcher";
-    private static final String KEY_PINNED = "pinned";
+    private static final String KEY_LAYOUT = "home_layout";
     private static final String KEY_HIDDEN = "hidden";
     private static final String KEY_COLUMNS = "columns";
+
+    private static final int ICON_DP = 58;
+    private static final int ICON_TOP_DP = 6;
+    private static final int CELL_MIN_HEIGHT_DP = 96;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Bitmap> iconCache = new HashMap<>();
 
-    private GridView grid;
+    private SharedPreferences prefs;
+    private FrameLayout pagerHost;
+    private ViewPager2 pager;
+    private PagesAdapter pages;
+    private LinearLayout dots;
+    private GridView results;
+    private AppAdapter resultsAdapter;
     private EditText search;
     private View clear;
     private View menuAnchor;
-    private AppAdapter adapter;
-    private SharedPreferences prefs;
-    private List<AppItem> allApps = new ArrayList<>();
-    private BroadcastReceiver packageReceiver;
+
+    private Map<String, AppItem> installed = new LinkedHashMap<>();
+    private List<HomeItem> home = new ArrayList<>();
+    private int cols;
+    private int rows;
+    private int perPage;
+    private int iconPx;
+    private int iconTopPx;
     private int loadGeneration;
+    private BroadcastReceiver packageReceiver;
+    private GestureDetector gestures;
+    private boolean imeVisible;
+
+    // Estado ng pag-drag
+    private int dragSource = -1;
+    private View dragView;
+    private View hoverView;
+    private boolean dragChanged;
+    private boolean dragNoMove;
+    private boolean extraPage;
+    private int edgeDir;
+    private Runnable edgeRunnable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        iconPx = dp(ICON_DP);
+        iconTopPx = dp(ICON_TOP_DP);
+        cols = prefs.getInt(KEY_COLUMNS, 5);
 
-        setupEdgeToEdge();
-
-        grid = findViewById(R.id.grid);
+        pagerHost = findViewById(R.id.pager_host);
+        pager = findViewById(R.id.pager);
+        dots = findViewById(R.id.dots);
+        results = findViewById(R.id.results);
         search = findViewById(R.id.search);
         clear = findViewById(R.id.clear);
         menuAnchor = findViewById(R.id.menu_anchor);
 
-        adapter = new AppAdapter(getLayoutInflater());
-        grid.setAdapter(adapter);
-        grid.setNumColumns(prefs.getInt(KEY_COLUMNS, 5));
+        setupEdgeToEdge();
 
-        grid.setOnItemClickListener((parent, view, position, id) ->
-                launch(adapter.getItem(position)));
-        grid.setOnItemLongClickListener((parent, view, position, id) -> {
-            showAppMenu(view, adapter.getItem(position));
+        pages = new PagesAdapter(this::bindPage);
+        pager.setAdapter(pages);
+        pager.setOffscreenPageLimit(1);
+        pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) {
+                updateDots();
+            }
+        });
+        pagerHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if ((b - t) != (ob - ot) || (r - l) != (or - ol)) main.post(this::recomputeGrid);
+        });
+        pagerHost.setOnDragListener(this::onDrag);
+
+        resultsAdapter = new AppAdapter(getLayoutInflater());
+        results.setAdapter(resultsAdapter);
+        results.setNumColumns(cols);
+        results.setOnItemClickListener((parent, view, position, id) ->
+                launch(resultsAdapter.getItem(position)));
+        results.setOnItemLongClickListener((parent, view, position, id) -> {
+            showSearchResultMenu(view, resultsAdapter.getItem(position));
             return true;
         });
 
@@ -99,7 +174,12 @@ public class MainActivity extends Activity {
         loadApps();
     }
 
-    // ---------- Itsura ----------
+    private int dp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics()));
+    }
+
+    // ================= Itsura =================
 
     @SuppressWarnings("deprecation")
     private void setupEdgeToEdge() {
@@ -117,6 +197,7 @@ public class MainActivity extends Activity {
                 android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
                 top = bars.top;
                 bottom = Math.max(bars.bottom, ime.bottom);
+                imeVisible = ime.bottom > 0;
                 left = bars.left;
                 right = bars.right;
             } else {
@@ -130,28 +211,101 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ---------- Pagkuha ng mga app ----------
+    private void recomputeGrid() {
+        int h = pagerHost.getHeight();
+        if (h <= 0) return;
+        int newRows = Math.max(3, h / dp(CELL_MIN_HEIGHT_DP));
+        // Habang bukas ang keyboard, huwag baguhin ang bilang ng hilera.
+        if (imeVisible && rows > 0) return;
+        if (newRows != rows || perPage != cols * newRows) {
+            rows = newRows;
+            perPage = cols * rows;
+            refreshPages();
+        }
+    }
+
+    private void refreshPages() {
+        if (perPage <= 0) return;
+        int needed = Math.max(1, (home.size() + perPage - 1) / perPage) + (extraPage ? 1 : 0);
+        int current = pager.getCurrentItem();
+        pages.setCount(needed);
+        if (current >= needed) pager.setCurrentItem(needed - 1, false);
+        updateDots();
+    }
+
+    private void updateDots() {
+        dots.removeAllViews();
+        int count = pages.getItemCount();
+        if (count <= 1) return;
+        int current = pager.getCurrentItem();
+        int size = dp(7);
+        for (int i = 0; i < count; i++) {
+            View d = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(Color.WHITE);
+            d.setBackground(g);
+            d.setAlpha(i == current ? 1f : 0.35f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.leftMargin = lp.rightMargin = dp(4);
+            dots.addView(d, lp);
+        }
+    }
+
+    private View makeCell(ViewGroup parent, Bitmap icon, String label) {
+        View v = getLayoutInflater().inflate(R.layout.item_app, parent, false);
+        ((ImageView) v.findViewById(R.id.icon)).setImageBitmap(icon);
+        ((TextView) v.findViewById(R.id.label)).setText(label);
+        v.setContentDescription(label);
+        return v;
+    }
+
+    private void bindPage(CellLayout cl, int page) {
+        cl.removeAllViews();
+        cl.setGrid(cols, Math.max(1, rows));
+        int start = page * perPage;
+        int end = Math.min(home.size(), start + perPage);
+        for (int i = start; i < end; i++) {
+            final int index = i;
+            HomeItem item = home.get(i);
+            View v = makeCell(cl, item.icon(), item.label());
+            v.setOnClickListener(x -> onHomeItemClick(index));
+            v.setOnLongClickListener(x -> {
+                startDrag(x, index);
+                return true;
+            });
+            if (i == dragSource) {
+                v.setAlpha(0.25f);
+                dragView = v;
+            }
+            cl.addView(v);
+        }
+        cl.setOnLongClickListener(x -> {
+            float[] p = toRoot(cl, cl.lastX, cl.lastY);
+            showHomeMenu(p[0], p[1]);
+            return true;
+        });
+    }
+
+    // ================= Pagkuha ng mga app =================
 
     private void loadApps() {
         final int generation = ++loadGeneration;
-        final int iconSize = Math.round(58 * getResources().getDisplayMetrics().density);
-        final Set<String> pinned = new HashSet<>(prefs.getStringSet(KEY_PINNED, Collections.emptySet()));
-        final Set<String> hidden = new HashSet<>(prefs.getStringSet(KEY_HIDDEN, Collections.emptySet()));
+        final int size = iconPx;
         final PackageManager pm = getPackageManager();
         final String self = getPackageName();
 
         executor.execute(() -> {
             Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
             List<ResolveInfo> infos = pm.queryIntentActivities(intent, 0);
-            List<AppItem> list = new ArrayList<>();
-            Set<String> seen = new HashSet<>();
+            Map<String, AppItem> map = new LinkedHashMap<>();
             for (ResolveInfo ri : infos) {
                 if (ri.activityInfo == null) continue;
                 String pkg = ri.activityInfo.packageName;
                 if (self.equals(pkg)) continue;
                 ComponentName cn = new ComponentName(pkg, ri.activityInfo.name);
                 String key = cn.flattenToString();
-                if (!seen.add(key)) continue;
+                if (map.containsKey(key)) continue;
 
                 CharSequence l = ri.loadLabel(pm);
                 String label = l == null ? pkg : l.toString().trim();
@@ -161,55 +315,116 @@ public class MainActivity extends Activity {
                     updated = pm.getPackageInfo(pkg, 0).lastUpdateTime;
                 } catch (PackageManager.NameNotFoundException ignored) {
                 }
-                String cacheKey = key + "@" + updated + "@" + iconSize;
+                String cacheKey = key + "@" + updated + "@" + size;
                 Bitmap icon;
                 synchronized (iconCache) {
                     icon = iconCache.get(cacheKey);
                 }
                 if (icon == null) {
                     try {
-                        icon = IconUtil.round(ri.loadIcon(pm), iconSize);
+                        icon = IconUtil.round(ri.loadIcon(pm), size);
                     } catch (Exception e) {
-                        icon = IconUtil.round(pm.getDefaultActivityIcon(), iconSize);
+                        icon = IconUtil.round(pm.getDefaultActivityIcon(), size);
                     }
                     synchronized (iconCache) {
                         iconCache.put(cacheKey, icon);
                     }
                 }
-                AppItem item = new AppItem(cn, label, icon);
-                item.pinned = pinned.contains(key);
-                item.hidden = hidden.contains(key);
-                list.add(item);
+                map.put(key, new AppItem(cn, label, icon));
             }
-            final Collator collator = Collator.getInstance();
-            collator.setStrength(Collator.PRIMARY);
-            Collections.sort(list, (a, b) -> {
-                if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
-                return collator.compare(a.label, b.label);
-            });
             main.post(() -> {
                 if (generation != loadGeneration || isDestroyed()) return;
-                allApps = list;
-                applyFilter();
+                reconcile(map);
             });
         });
     }
 
-    private void applyFilter() {
-        String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        List<AppItem> shown = new ArrayList<>();
-        if (q.isEmpty()) {
-            for (AppItem a : allApps) if (!a.hidden) shown.add(a);
-        } else {
-            // Unahin ang nagsisimula sa hinahanap, saka ang naglalaman nito (kasama ang nakatago).
-            List<AppItem> contains = new ArrayList<>();
-            for (AppItem a : allApps) {
-                if (a.searchKey.startsWith(q)) shown.add(a);
-                else if (a.searchKey.contains(q)) contains.add(a);
+    /** Pagsamahin ang naka-save na ayos ng home screen at ang mga naka-install na app. */
+    private void reconcile(Map<String, AppItem> apps) {
+        installed = apps;
+        Set<String> hidden = prefs.getStringSet(KEY_HIDDEN, Collections.emptySet());
+        List<HomeItem> out = new ArrayList<>();
+        Set<String> placed = new HashSet<>();
+
+        String json = prefs.getString(KEY_LAYOUT, null);
+        if (json != null) {
+            try {
+                JSONArray arr = new JSONArray(json);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    if ("f".equals(o.optString("t"))) {
+                        JSONArray keys = o.getJSONArray("a");
+                        List<AppItem> list = new ArrayList<>();
+                        for (int j = 0; j < keys.length(); j++) {
+                            String k = keys.getString(j);
+                            AppItem a = apps.get(k);
+                            if (a != null && !hidden.contains(k) && placed.add(k)) list.add(a);
+                        }
+                        if (list.size() >= 2) out.add(HomeItem.folder(o.optString("n", "Folder"), list));
+                        else if (list.size() == 1) out.add(HomeItem.app(list.get(0)));
+                    } else {
+                        String k = o.getString("k");
+                        AppItem a = apps.get(k);
+                        if (a != null && !hidden.contains(k) && placed.add(k)) out.add(HomeItem.app(a));
+                    }
+                }
+            } catch (JSONException ignored) {
             }
-            shown.addAll(contains);
         }
-        adapter.setItems(shown);
+
+        // Ang mga bagong app (o unang beses) ay idinadagdag sa dulo, ayon sa alpabeto.
+        List<AppItem> extra = new ArrayList<>();
+        for (AppItem a : apps.values()) {
+            if (!placed.contains(a.key()) && !hidden.contains(a.key())) extra.add(a);
+        }
+        Collections.sort(extra, byLabel());
+        for (AppItem a : extra) out.add(HomeItem.app(a));
+
+        home = out;
+        updateFolderIcons();
+        saveLayout();
+        refreshPages();
+        if (search.length() > 0) applyFilter();
+    }
+
+    private Comparator<AppItem> byLabel() {
+        final Collator collator = Collator.getInstance();
+        collator.setStrength(Collator.PRIMARY);
+        return (a, b) -> collator.compare(a.label, b.label);
+    }
+
+    private void updateFolderIcons() {
+        for (HomeItem h : home) {
+            if (h.isFolder()) h.folderIcon = IconUtil.folder(h.folderApps, iconPx);
+        }
+    }
+
+    private void saveLayout() {
+        JSONArray arr = new JSONArray();
+        try {
+            for (HomeItem h : home) {
+                JSONObject o = new JSONObject();
+                if (h.isFolder()) {
+                    o.put("t", "f");
+                    o.put("n", h.folderName);
+                    JSONArray keys = new JSONArray();
+                    for (AppItem a : h.folderApps) keys.put(a.key());
+                    o.put("a", keys);
+                } else {
+                    o.put("t", "a");
+                    o.put("k", h.app.key());
+                }
+                arr.put(o);
+            }
+        } catch (JSONException ignored) {
+        }
+        prefs.edit().putString(KEY_LAYOUT, arr.toString()).apply();
+    }
+
+    private void layoutChanged() {
+        updateFolderIcons();
+        saveLayout();
+        refreshPages();
     }
 
     private void registerPackageReceiver() {
@@ -238,7 +453,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- Pagbukas ng app ----------
+    // ================= Pagbukas =================
+
+    private void onHomeItemClick(int index) {
+        if (index < 0 || index >= home.size()) return;
+        HomeItem item = home.get(index);
+        if (item.isFolder()) openFolder(item);
+        else launch(item.app);
+    }
 
     private void launch(AppItem item) {
         Intent i = new Intent(Intent.ACTION_MAIN)
@@ -247,14 +469,452 @@ public class MainActivity extends Activity {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
             startActivity(i);
-            if (search.length() > 0) main.postDelayed(this::resetHome, 400);
+            if (search.length() > 0) main.postDelayed(this::resetSearch, 400);
         } catch (Exception e) {
             Toast.makeText(this, "Hindi mabuksan ang " + item.label, Toast.LENGTH_SHORT).show();
             loadApps();
         }
     }
 
-    // ---------- Paghahanap ----------
+    // ================= Folder =================
+
+    private void openFolder(HomeItem folder) {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(20), dp(16), dp(16));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF2202124);
+        bg.setCornerRadius(dp(28));
+        box.setBackground(bg);
+
+        TextView title = new TextView(this);
+        title.setText(folder.folderName);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 0, 0, dp(12));
+        title.setOnClickListener(v -> {
+            dialog.dismiss();
+            renameFolder(folder);
+        });
+        box.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        int fCols = 4;
+        int fRows = (folder.folderApps.size() + fCols - 1) / fCols;
+        int cellH = dp(CELL_MIN_HEIGHT_DP);
+        CellLayout grid = new CellLayout(this);
+        grid.setGrid(fCols, Math.max(1, fRows));
+        for (AppItem a : folder.folderApps) {
+            View cell = makeCell(grid, a.icon, a.label);
+            cell.setOnClickListener(v -> {
+                dialog.dismiss();
+                launch(a);
+            });
+            cell.setOnLongClickListener(v -> {
+                showFolderAppMenu(v, folder, a, dialog);
+                return true;
+            });
+            grid.addView(cell);
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(grid, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, fRows * cellH));
+        box.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.min(fRows, 4) * cellH));
+
+        dialog.setContentView(box);
+        Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
+            w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+    }
+
+    private void showFolderAppMenu(View anchor, HomeItem folder, AppItem app, Dialog dialog) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        Menu m = menu.getMenu();
+        m.add(0, 1, 0, "Alisin sa folder");
+        m.add(0, 2, 1, "Impormasyon ng app");
+        m.add(0, 3, 2, "I-uninstall");
+        menu.setOnMenuItemClickListener(mi -> {
+            switch (mi.getItemId()) {
+                case 1:
+                    dialog.dismiss();
+                    int fi = home.indexOf(folder);
+                    if (fi < 0) return true;
+                    folder.folderApps.remove(app);
+                    home.add(fi + 1, HomeItem.app(app));
+                    if (folder.folderApps.size() == 1) {
+                        home.set(fi, HomeItem.app(folder.folderApps.get(0)));
+                    } else if (folder.folderApps.isEmpty()) {
+                        home.remove(fi);
+                    }
+                    layoutChanged();
+                    return true;
+                case 2:
+                    dialog.dismiss();
+                    openAppInfo(app);
+                    return true;
+                case 3:
+                    dialog.dismiss();
+                    uninstall(app);
+                    return true;
+            }
+            return false;
+        });
+        menu.show();
+    }
+
+    private void renameFolder(HomeItem folder) {
+        final EditText input = new EditText(this);
+        input.setText(folder.folderName);
+        input.setSelectAllOnFocus(true);
+        input.setSingleLine(true);
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(input);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Pangalan ng folder")
+                .setView(wrap)
+                .setPositiveButton("OK", (d, w) -> {
+                    String n = input.getText().toString().trim();
+                    folder.folderName = n.isEmpty() ? "Folder" : n;
+                    layoutChanged();
+                })
+                .setNegativeButton("Kanselahin", null)
+                .show();
+    }
+
+    // ================= Pag-drag para ilipat / gumawa ng folder =================
+
+    private void startDrag(View v, int index) {
+        if (index < 0 || index >= home.size()) return;
+        dragSource = index;
+        dragView = v;
+        dragChanged = false;
+        dragNoMove = false;
+        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        ClipData data = ClipData.newPlainText("home-item", String.valueOf(index));
+        boolean ok = v.startDragAndDrop(data, new View.DragShadowBuilder(v), null, 0);
+        if (ok) {
+            v.setAlpha(0.25f);
+        } else {
+            dragSource = -1;
+            showItemMenu(v, index);
+        }
+    }
+
+    private boolean onDrag(View host, DragEvent e) {
+        switch (e.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                return dragSource >= 0;
+            case DragEvent.ACTION_DRAG_LOCATION:
+                handleEdge(e.getX(), host.getWidth());
+                updateHover(e.getX(), e.getY());
+                return true;
+            case DragEvent.ACTION_DRAG_EXITED:
+                cancelEdge();
+                setHover(null);
+                return true;
+            case DragEvent.ACTION_DROP:
+                handleDrop(e.getX(), e.getY());
+                return true;
+            case DragEvent.ACTION_DRAG_ENDED:
+                finishDrag();
+                return true;
+        }
+        return true;
+    }
+
+    /** @return {globalIndex, nearIcon(1/0), cellInPage} o null */
+    private int[] targetAt(float hx, float hy) {
+        int page = pager.getCurrentItem();
+        CellLayout cl = pages.pageAt(page);
+        if (cl == null) return null;
+        int[] a = new int[2];
+        int[] b = new int[2];
+        pagerHost.getLocationOnScreen(a);
+        cl.getLocationOnScreen(b);
+        float x = hx + a[0] - b[0];
+        float y = hy + a[1] - b[1];
+        int cell = cl.cellAt(x, y);
+        if (cell < 0) return null;
+        boolean near = cl.isNearIcon(cell, x, y, iconTopPx, iconPx);
+        return new int[]{page * perPage + cell, near ? 1 : 0, cell};
+    }
+
+    private void updateHover(float x, float y) {
+        int[] t = targetAt(x, y);
+        View v = null;
+        if (t != null && t[1] == 1 && t[0] != dragSource && t[0] < home.size()
+                && dragSource >= 0 && !home.get(dragSource).isFolder()) {
+            CellLayout cl = pages.pageAt(pager.getCurrentItem());
+            if (cl != null && t[2] < cl.getChildCount()) v = cl.getChildAt(t[2]);
+        }
+        setHover(v);
+    }
+
+    private void setHover(View v) {
+        if (v == hoverView) return;
+        if (hoverView != null) hoverView.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+        hoverView = v;
+        if (v != null) v.animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).start();
+    }
+
+    private void handleEdge(float x, int width) {
+        int dir = x < width * 0.07f ? -1 : (x > width * 0.93f ? 1 : 0);
+        if (dir == edgeDir) return;
+        cancelEdge();
+        edgeDir = dir;
+        if (dir == 0) return;
+        edgeRunnable = new Runnable() {
+            @Override
+            public void run() {
+                int next = pager.getCurrentItem() + edgeDir;
+                if (next >= pages.getItemCount() && edgeDir > 0 && !extraPage) {
+                    extraPage = true;
+                    pages.addPage();
+                    updateDots();
+                }
+                if (next >= 0 && next < pages.getItemCount()) {
+                    setHover(null);
+                    pager.setCurrentItem(next, true);
+                }
+                main.postDelayed(this, 900);
+            }
+        };
+        main.postDelayed(edgeRunnable, 550);
+    }
+
+    private void cancelEdge() {
+        if (edgeRunnable != null) main.removeCallbacks(edgeRunnable);
+        edgeRunnable = null;
+        edgeDir = 0;
+    }
+
+    private void handleDrop(float x, float y) {
+        int src = dragSource;
+        if (src < 0 || src >= home.size()) return;
+        int[] t = targetAt(x, y);
+        if (t == null) return;
+        int target = t[0];
+        if (target == src) {
+            dragNoMove = true;
+            return;
+        }
+        HomeItem s = home.get(src);
+        if (t[1] == 1 && target < home.size() && !s.isFolder()) {
+            HomeItem tg = home.get(target);
+            home.remove(src);
+            if (tg.isFolder()) {
+                tg.folderApps.add(s.app);
+            } else {
+                int ti = home.indexOf(tg);
+                home.set(ti, HomeItem.folder("Folder", Arrays.asList(tg.app, s.app)));
+            }
+        } else {
+            home.remove(src);
+            home.add(Math.min(target, home.size()), s);
+        }
+        dragChanged = true;
+    }
+
+    private void finishDrag() {
+        cancelEdge();
+        setHover(null);
+        if (dragView != null) dragView.setAlpha(1f);
+        int src = dragSource;
+        View anchor = dragView;
+        dragSource = -1;
+        dragView = null;
+        boolean hadExtra = extraPage;
+        extraPage = false;
+        if (dragChanged || hadExtra) {
+            dragChanged = false;
+            layoutChanged();
+        } else if (dragNoMove && anchor != null) {
+            showItemMenu(anchor, src);
+        }
+        dragNoMove = false;
+    }
+
+    // ================= Mga menu =================
+
+    private void showItemMenu(View anchor, int index) {
+        if (index < 0 || index >= home.size()) return;
+        HomeItem item = home.get(index);
+        PopupMenu menu = new PopupMenu(this, anchor);
+        Menu m = menu.getMenu();
+        if (item.isFolder()) {
+            m.add(0, 10, 0, "Palitan ang pangalan");
+            m.add(0, 11, 1, "Buwagin ang folder");
+        } else {
+            m.add(0, 1, 0, "Impormasyon ng app");
+            m.add(0, 2, 1, "Alisin sa home (itago)");
+            m.add(0, 3, 2, "I-uninstall");
+        }
+        menu.setOnMenuItemClickListener(mi -> {
+            switch (mi.getItemId()) {
+                case 1:
+                    openAppInfo(item.app);
+                    return true;
+                case 2:
+                    hideApp(item.app);
+                    return true;
+                case 3:
+                    uninstall(item.app);
+                    return true;
+                case 10:
+                    renameFolder(item);
+                    return true;
+                case 11: {
+                    int fi = home.indexOf(item);
+                    if (fi >= 0) {
+                        home.remove(fi);
+                        List<HomeItem> apps = new ArrayList<>();
+                        for (AppItem a : item.folderApps) apps.add(HomeItem.app(a));
+                        home.addAll(fi, apps);
+                        layoutChanged();
+                    }
+                    return true;
+                }
+            }
+            return false;
+        });
+        menu.show();
+    }
+
+    private void showSearchResultMenu(View anchor, AppItem app) {
+        boolean hidden = prefs.getStringSet(KEY_HIDDEN, Collections.emptySet()).contains(app.key());
+        PopupMenu menu = new PopupMenu(this, anchor);
+        Menu m = menu.getMenu();
+        m.add(0, 1, 0, "Impormasyon ng app");
+        if (hidden) m.add(0, 2, 1, "Ibalik sa home");
+        m.add(0, 3, 2, "I-uninstall");
+        menu.setOnMenuItemClickListener(mi -> {
+            switch (mi.getItemId()) {
+                case 1: openAppInfo(app); return true;
+                case 2: unhideApp(app); return true;
+                case 3: uninstall(app); return true;
+            }
+            return false;
+        });
+        menu.show();
+    }
+
+    private void showHomeMenu(float x, float y) {
+        menuAnchor.setX(x);
+        menuAnchor.setY(y);
+        PopupMenu menu = new PopupMenu(this, menuAnchor);
+        Menu m = menu.getMenu();
+        m.add(0, 1, 0, "Palitan ang wallpaper");
+        SubMenu c = m.addSubMenu(0, 2, 1, "Bilang ng column");
+        c.add(0, 20, 0, "4 na column");
+        c.add(0, 21, 1, "5 na column");
+        c.add(0, 22, 2, "6 na column");
+        m.add(0, 3, 2, "Ayusin ayon sa alpabeto");
+        if (!prefs.getStringSet(KEY_HIDDEN, Collections.emptySet()).isEmpty()) {
+            m.add(0, 4, 3, "Ibalik lahat ng nakatago");
+        }
+        m.add(0, 5, 4, "Pumili ng default na launcher");
+        m.add(0, 6, 5, "Settings ng phone");
+        menu.setOnMenuItemClickListener(mi -> {
+            switch (mi.getItemId()) {
+                case 1:
+                    try {
+                        startActivity(Intent.createChooser(
+                                new Intent(Intent.ACTION_SET_WALLPAPER), "Pumili ng wallpaper"));
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Hindi mabuksan", Toast.LENGTH_SHORT).show();
+                    }
+                    return true;
+                case 20: setColumns(4); return true;
+                case 21: setColumns(5); return true;
+                case 22: setColumns(6); return true;
+                case 3:
+                    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setMessage("Aayusin ang lahat ng app ayon sa alpabeto at bubuwagin ang mga folder. Ituloy?")
+                            .setPositiveButton("Oo", (d, w) -> {
+                                prefs.edit().remove(KEY_LAYOUT).apply();
+                                reconcile(installed);
+                                pager.setCurrentItem(0, false);
+                            })
+                            .setNegativeButton("Hindi", null)
+                            .show();
+                    return true;
+                case 4:
+                    prefs.edit().remove(KEY_HIDDEN).apply();
+                    reconcile(installed);
+                    return true;
+                case 5:
+                    openSafely(new Intent(Settings.ACTION_HOME_SETTINGS));
+                    return true;
+                case 6:
+                    openSafely(new Intent(Settings.ACTION_SETTINGS));
+                    return true;
+            }
+            return false;
+        });
+        menu.show();
+    }
+
+    private void setColumns(int n) {
+        cols = n;
+        prefs.edit().putInt(KEY_COLUMNS, n).apply();
+        results.setNumColumns(n);
+        perPage = cols * Math.max(1, rows);
+        refreshPages();
+    }
+
+    private void hideApp(AppItem app) {
+        Set<String> s = new HashSet<>(prefs.getStringSet(KEY_HIDDEN, Collections.emptySet()));
+        s.add(app.key());
+        prefs.edit().putStringSet(KEY_HIDDEN, s).apply();
+        for (int i = 0; i < home.size(); i++) {
+            if (!home.get(i).isFolder() && home.get(i).app == app) {
+                home.remove(i);
+                break;
+            }
+        }
+        layoutChanged();
+        Toast.makeText(this, app.label + " ay itinago. Mahahanap pa rin sa search.",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void unhideApp(AppItem app) {
+        Set<String> s = new HashSet<>(prefs.getStringSet(KEY_HIDDEN, Collections.emptySet()));
+        s.remove(app.key());
+        prefs.edit().putStringSet(KEY_HIDDEN, s).apply();
+        resetSearch();
+        reconcile(installed);
+    }
+
+    private void openAppInfo(AppItem app) {
+        openSafely(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", app.component.getPackageName(), null)));
+    }
+
+    private void uninstall(AppItem app) {
+        openSafely(new Intent(Intent.ACTION_DELETE,
+                Uri.fromParts("package", app.component.getPackageName(), null)));
+    }
+
+    private void openSafely(Intent i) {
+        try {
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            Toast.makeText(this, "Hindi mabuksan", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ================= Paghahanap =================
 
     private void setupSearch() {
         search.addTextChangedListener(new TextWatcher() {
@@ -263,7 +923,6 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) {
                 clear.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
                 applyFilter();
-                grid.setSelection(0);
             }
         });
         search.setOnEditorActionListener((v, actionId, event) -> {
@@ -271,7 +930,7 @@ public class MainActivity extends Activity {
                     || actionId == EditorInfo.IME_NULL) {
                 String q = search.getText().toString().trim();
                 if (q.isEmpty()) return true;
-                List<AppItem> items = adapter.getItems();
+                List<AppItem> items = resultsAdapter.getItems();
                 if (items.size() == 1) launch(items.get(0));
                 else webSearch(q);
                 return true;
@@ -280,6 +939,27 @@ public class MainActivity extends Activity {
         });
         clear.setOnClickListener(v -> search.setText(""));
         findViewById(R.id.mic).setOnClickListener(v -> voiceSearch());
+    }
+
+    private void applyFilter() {
+        String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        if (q.isEmpty()) {
+            results.setVisibility(View.GONE);
+            resultsAdapter.setItems(new ArrayList<>());
+            return;
+        }
+        List<AppItem> starts = new ArrayList<>();
+        List<AppItem> contains = new ArrayList<>();
+        for (AppItem a : installed.values()) {
+            if (a.searchKey.startsWith(q)) starts.add(a);
+            else if (a.searchKey.contains(q)) contains.add(a);
+        }
+        Comparator<AppItem> cmp = byLabel();
+        Collections.sort(starts, cmp);
+        Collections.sort(contains, cmp);
+        starts.addAll(contains);
+        resultsAdapter.setItems(starts);
+        results.setVisibility(View.VISIBLE);
     }
 
     private void webSearch(String q) {
@@ -296,7 +976,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Walang browser", Toast.LENGTH_SHORT).show();
             }
         }
-        main.postDelayed(this::resetHome, 400);
+        main.postDelayed(this::resetSearch, 400);
     }
 
     private void voiceSearch() {
@@ -325,46 +1005,32 @@ public class MainActivity extends Activity {
         search.clearFocus();
     }
 
-    private void resetHome() {
+    private void resetSearch() {
         if (search.length() > 0) search.setText("");
         hideKeyboard();
     }
 
-    // ---------- Mga galaw (gestures) ----------
+    // ================= Mga galaw =================
 
     private void setupGestures() {
-        final GestureDetector detector = new GestureDetector(this,
-                new GestureDetector.SimpleOnGestureListener() {
-                    @Override
-                    public void onLongPress(MotionEvent e) {
-                        int pos = grid.pointToPosition((int) e.getX(), (int) e.getY());
-                        if (pos == GridView.INVALID_POSITION) {
-                            float[] loc = toRoot(grid, e.getX(), e.getY());
-                            showHomeMenu(loc[0], loc[1]);
-                        }
-                    }
-
-                    @Override
-                    public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
-                        if (e1 == null) return false;
-                        float dy = e2.getY() - e1.getY();
-                        float dx = e2.getX() - e1.getX();
-                        if (Math.abs(dy) < Math.abs(dx) * 1.5f || Math.abs(dy) < 120) return false;
-                        if (dy > 0 && isGridAtTop()) {
-                            expandNotifications();
-                            return true;
-                        }
-                        if (dy < 0 && isGridAtBottom()) {
-                            showKeyboard();
-                            return true;
-                        }
-                        return false;
-                    }
-                });
-        grid.setOnTouchListener((v, event) -> {
-            detector.onTouchEvent(event);
-            return false;
+        gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                if (e1 == null || results.getVisibility() == View.VISIBLE) return false;
+                float dy = e2.getY() - e1.getY();
+                float dx = e2.getX() - e1.getX();
+                if (Math.abs(dy) < Math.abs(dx) * 1.5f || Math.abs(dy) < dp(60)) return false;
+                if (dy > 0) expandNotifications();
+                else showKeyboard();
+                return true;
+            }
         });
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (gestures != null && dragSource < 0) gestures.onTouchEvent(ev);
+        return super.dispatchTouchEvent(ev);
     }
 
     private float[] toRoot(View v, float x, float y) {
@@ -373,19 +1039,6 @@ public class MainActivity extends Activity {
         v.getLocationInWindow(a);
         findViewById(R.id.root).getLocationInWindow(b);
         return new float[]{x + a[0] - b[0], y + a[1] - b[1]};
-    }
-
-    private boolean isGridAtTop() {
-        if (grid.getChildCount() == 0) return true;
-        return grid.getFirstVisiblePosition() == 0
-                && grid.getChildAt(0).getTop() >= grid.getPaddingTop() - 2;
-    }
-
-    private boolean isGridAtBottom() {
-        int n = grid.getChildCount();
-        if (n == 0) return true;
-        return grid.getLastVisiblePosition() == adapter.getCount() - 1
-                && grid.getChildAt(n - 1).getBottom() <= grid.getHeight() - grid.getPaddingBottom() + 2;
     }
 
     @SuppressWarnings({"WrongConstant", "JavaReflectionMemberAccess"})
@@ -398,127 +1051,30 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- Mga menu ----------
-
-    private void showAppMenu(View anchor, AppItem item) {
-        PopupMenu menu = new PopupMenu(this, anchor);
-        Menu m = menu.getMenu();
-        m.add(0, 1, 0, item.pinned ? "Alisin sa itaas" : "Ilagay sa itaas");
-        m.add(0, 2, 1, item.hidden ? "Ipakita sa home" : "Itago");
-        m.add(0, 3, 2, "Impormasyon ng app");
-        m.add(0, 4, 3, "I-uninstall");
-        menu.setOnMenuItemClickListener(mi -> {
-            switch (mi.getItemId()) {
-                case 1:
-                    toggleInSet(KEY_PINNED, item.key());
-                    loadApps();
-                    return true;
-                case 2:
-                    toggleInSet(KEY_HIDDEN, item.key());
-                    if (!item.hidden) {
-                        Toast.makeText(this, item.label + " ay itinago. Hanapin ito sa search.",
-                                Toast.LENGTH_LONG).show();
-                    }
-                    loadApps();
-                    return true;
-                case 3:
-                    openSafely(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", item.component.getPackageName(), null)));
-                    return true;
-                case 4:
-                    openSafely(new Intent(Intent.ACTION_DELETE,
-                            Uri.fromParts("package", item.component.getPackageName(), null)));
-                    return true;
-            }
-            return false;
-        });
-        menu.show();
-    }
-
-    private void showHomeMenu(float x, float y) {
-        menuAnchor.setX(x);
-        menuAnchor.setY(y);
-        PopupMenu menu = new PopupMenu(this, menuAnchor);
-        Menu m = menu.getMenu();
-        m.add(0, 1, 0, "Palitan ang wallpaper");
-        android.view.SubMenu cols = m.addSubMenu(0, 2, 1, "Bilang ng column");
-        cols.add(0, 20, 0, "4 na column");
-        cols.add(0, 21, 1, "5 na column");
-        cols.add(0, 22, 2, "6 na column");
-        boolean anyHidden = !prefs.getStringSet(KEY_HIDDEN, Collections.emptySet()).isEmpty();
-        if (anyHidden) m.add(0, 3, 2, "Ipakita lahat ng nakatago");
-        m.add(0, 4, 3, "Pumili ng default na launcher");
-        m.add(0, 5, 4, "Settings ng phone");
-        menu.setOnMenuItemClickListener(mi -> {
-            switch (mi.getItemId()) {
-                case 1:
-                    try {
-                        startActivity(Intent.createChooser(
-                                new Intent(Intent.ACTION_SET_WALLPAPER), "Pumili ng wallpaper"));
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Hindi mabuksan", Toast.LENGTH_SHORT).show();
-                    }
-                    return true;
-                case 20: setColumns(4); return true;
-                case 21: setColumns(5); return true;
-                case 22: setColumns(6); return true;
-                case 3:
-                    prefs.edit().remove(KEY_HIDDEN).apply();
-                    loadApps();
-                    return true;
-                case 4:
-                    openSafely(new Intent(Settings.ACTION_HOME_SETTINGS));
-                    return true;
-                case 5:
-                    openSafely(new Intent(Settings.ACTION_SETTINGS));
-                    return true;
-            }
-            return false;
-        });
-        menu.show();
-    }
-
-    private void setColumns(int n) {
-        prefs.edit().putInt(KEY_COLUMNS, n).apply();
-        grid.setNumColumns(n);
-    }
-
-    private void toggleInSet(String key, String value) {
-        Set<String> s = new HashSet<>(prefs.getStringSet(key, Collections.emptySet()));
-        if (!s.remove(value)) s.add(value);
-        prefs.edit().putStringSet(key, s).apply();
-    }
-
-    private void openSafely(Intent i) {
-        try {
-            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
-            Toast.makeText(this, "Hindi mabuksan", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    // ---------- Lifecycle ----------
+    // ================= Lifecycle =================
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        // Pinindot ang Home habang nasa home na: bumalik sa itaas.
+        // Pinindot ang Home habang nasa home na: bumalik sa unang pahina.
         if (Intent.ACTION_MAIN.equals(intent.getAction())) {
-            resetHome();
-            grid.smoothScrollToPosition(0);
+            resetSearch();
+            pager.setCurrentItem(0, true);
         }
     }
 
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        // Ang launcher ay hindi dapat magsara sa Back.
-        resetHome();
+        // Hindi nagsasara ang launcher sa Back.
+        if (search.length() > 0 || search.hasFocus()) resetSearch();
+        else if (pager.getCurrentItem() > 0) pager.setCurrentItem(0, true);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        cancelEdge();
         if (packageReceiver != null) {
             try {
                 unregisterReceiver(packageReceiver);

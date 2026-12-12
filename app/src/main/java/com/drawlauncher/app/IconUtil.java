@@ -50,4 +50,27 @@ final class IconUtil {
         }
         return out;
     }
+
+    /** Icon ng folder: madilim na bilog na may hanggang 4 na maliit na icon (2x2). */
+    static Bitmap folder(java.util.List<AppItem> apps, int size) {
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        float r = size / 2f;
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setColor(0xD93C4043);
+        canvas.drawCircle(r, r, r, bg);
+
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        float mini = size * 0.34f;
+        float gap = size * 0.05f;
+        float start = (size - (mini * 2 + gap)) / 2f;
+        android.graphics.RectF dst = new android.graphics.RectF();
+        for (int i = 0; i < Math.min(4, apps.size()); i++) {
+            float x = start + (i % 2) * (mini + gap);
+            float y = start + (i / 2) * (mini + gap);
+            dst.set(x, y, x + mini, y + mini);
+            canvas.drawBitmap(apps.get(i).icon, null, dst, p);
+        }
+        return out;
+    }
 }
