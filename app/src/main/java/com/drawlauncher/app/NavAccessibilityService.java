@@ -42,6 +42,9 @@ public class NavAccessibilityService extends AccessibilityService implements Ove
     private final List<String> recents = new ArrayList<>();
     private final Map<String, Boolean> launchable = new HashMap<>();
     private final Set<String> skip = new HashSet<>();
+    /** Home apps other than this launcher: the phone's own launcher, which owns its Recents screen. */
+    private final Set<String> otherHomes = new HashSet<>();
+    private long lastRecentsTrigger;
     private SharedPreferences prefs;
     private OverlayUi ui;
     private boolean audioPolling;
@@ -77,7 +80,11 @@ public class NavAccessibilityService extends AccessibilityService implements Ove
         skip.add("android");
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         for (ResolveInfo ri : getPackageManager().queryIntentActivities(home, 0)) {
-            if (ri.activityInfo != null) skip.add(ri.activityInfo.packageName);
+            if (ri.activityInfo == null) continue;
+            skip.add(ri.activityInfo.packageName);
+            if (!ri.activityInfo.packageName.equals(getPackageName())) {
+                otherHomes.add(ri.activityInfo.packageName);
+            }
         }
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) {
@@ -101,16 +108,77 @@ public class NavAccessibilityService extends AccessibilityService implements Ove
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        if (event == null) return;
         CharSequence p = event.getPackageName();
         if (p == null) return;
+        if (event.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            // Some phones only show a toast ("Recents not available") when Square is pressed.
+            String tp = p.toString();
+            CharSequence tc = event.getClassName();
+            String text = String.valueOf(event.getText()).toLowerCase();
+            if (tc != null && tc.toString().contains("Toast")
+                    && (otherHomes.contains(tp) || tp.equals("com.android.systemui"))
+                    && prefs.getBoolean("recents_button", true)) {
+                log(tp, "Toast: " + text);
+                if (otherHomes.contains(tp) || text.contains("recent")) onRecentsButton();
+            }
+            return;
+        }
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         String pkg = p.toString();
+        CharSequence c = event.getClassName();
+        String cls = c == null ? "" : c.toString();
+        log(pkg, cls);
+        if (isRecentsScreen(pkg, cls)) {
+            onRecentsButton();
+            return;
+        }
         if (skip.contains(pkg) || !isLaunchable(pkg)) return;
         if (!recents.isEmpty() && recents.get(0).equals(pkg)) return;
         recents.remove(pkg);
         recents.add(0, pkg);
         while (recents.size() > MAX_RECENTS) recents.remove(recents.size() - 1);
         prefs.edit().putString(KEY_RECENTS, String.join(",", recents)).apply();
+    }
+
+    /**
+     * The Square (Recents) button opens the phone's own launcher's Recents screen, which does not
+     * work on many phones while another launcher is the default. Spot it and show our switcher.
+     */
+    private boolean isRecentsScreen(String pkg, String cls) {
+        if (!prefs.getBoolean("recents_button", true)) return false;
+        if (pkg.equals(getPackageName())) return false;
+        String lc = cls.toLowerCase();
+        boolean recentsName = lc.contains("recent") || lc.contains("overview") || lc.contains("taskview")
+                || lc.contains("multitask");
+        if (otherHomes.contains(pkg)) {
+            // The phone's own launcher only shows up now for its Recents screen.
+            return !lc.contains("settings") && !lc.contains("chooser") && !lc.contains("dialog");
+        }
+        if (pkg.equals("com.android.systemui")) return recentsName;
+        return recentsName && (pkg.contains("launcher") || pkg.contains(".home"));
+    }
+
+    private void onRecentsButton() {
+        long now = System.currentTimeMillis();
+        if (now - lastRecentsTrigger < 1200 || ui == null) return;
+        lastRecentsTrigger = now;
+        // Leave the broken Recents screen, then show our app switcher on top.
+        performGlobalAction(GLOBAL_ACTION_HOME);
+        main.postDelayed(() -> {
+            if (ui != null) ui.showPanel();
+        }, 350);
+    }
+
+    private final List<String> eventLog = new ArrayList<>();
+
+    /** Keeps the last screens opened, shown in Settings → Recents button test. */
+    private void log(String pkg, String cls) {
+        String line = pkg + " / " + cls;
+        if (!eventLog.isEmpty() && eventLog.get(eventLog.size() - 1).equals(line)) return;
+        eventLog.add(line);
+        while (eventLog.size() > 12) eventLog.remove(0);
+        prefs.edit().putString("a11y_log", String.join("\n", eventLog)).apply();
     }
 
     private boolean isLaunchable(String pkg) {

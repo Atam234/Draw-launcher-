@@ -84,6 +84,22 @@ public class SettingsActivity extends Activity {
                 showNavServiceHelp();
                 return true;
             });
+            findPreference("recents_test").setOnPreferenceClickListener(p -> {
+                String msg;
+                if (!NavAccessibilityService.isEnabled(getActivity())) {
+                    msg = "Draw Launcher Navigation is off. Turn it on first, then press the Square button and come back here.";
+                } else {
+                    String log = prefs().getString("a11y_log", "");
+                    msg = "Press the Square button, then come back here and take a screenshot of this list.\n\n"
+                            + (log.isEmpty() ? "(nothing recorded yet)" : log);
+                }
+                new android.app.AlertDialog.Builder(getActivity())
+                        .setTitle("Recents button test")
+                        .setMessage(msg)
+                        .setPositiveButton("OK", null)
+                        .show();
+                return true;
+            });
             findPreference("default_launcher").setOnPreferenceClickListener(p -> {
                 open(new Intent(Settings.ACTION_HOME_SETTINGS));
                 return true;

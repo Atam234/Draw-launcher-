@@ -81,6 +81,15 @@
             android:title="Draw Launcher Navigation"
             android:summary="Recommended. Turn on in Accessibility for the app switcher, Back/Home buttons, floating window and black screen on any phone" />
         <SwitchPreference
+            android:key="recents_button"
+            android:title="Square button opens app switcher"
+            android:summary="Needs Draw Launcher Navigation. Pressing the Square (Recents) button opens the Draw Launcher app switcher"
+            android:defaultValue="true" />
+        <Preference
+            android:key="recents_test"
+            android:title="Recents button test"
+            android:summary="Shows the last screens the phone opened. Use it if the Square button still does nothing" />
+        <SwitchPreference
             android:key="floating_bubble"
             android:title="Floating window"
             android:summary="A floating button over all apps. Tap it for recent apps, Home and Black screen. Drag it anywhere."
