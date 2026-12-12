@@ -149,6 +149,8 @@ public class NavAccessibilityService extends AccessibilityService implements Ove
         if (!prefs.getBoolean("recents_button", true)) return false;
         if (pkg.equals(getPackageName())) return false;
         String lc = cls.toLowerCase();
+        // Quickstep's Recents screen (com.android.quickstep.RecentsActivity), used on Vivo and others.
+        if (lc.contains("quickstep") || lc.endsWith("recentsactivity")) return true;
         boolean recentsName = lc.contains("recent") || lc.contains("overview") || lc.contains("taskview")
                 || lc.contains("multitask");
         if (otherHomes.contains(pkg)) {

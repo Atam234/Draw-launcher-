@@ -314,6 +314,33 @@ public class MainActivity extends Activity {
         applySettingsIfChanged();
         updateSuggestions();
         FloatingService.sync(this);
+        askForNavigation();
+    }
+
+    private static boolean navAsked;
+
+    /** The Square (Recents) button only works through Draw Launcher Navigation, so ask for it. */
+    private void askForNavigation() {
+        if (navAsked || NavAccessibilityService.isEnabled(this)) return;
+        if (!prefs.getBoolean("recents_button", true) || prefs.getBoolean("nav_never_ask", false)) return;
+        navAsked = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Fix the Square button")
+                .setMessage("Your phone's Square (Recents) button does not switch apps while another launcher "
+                        + "is the default. Turn on \"Draw Launcher Navigation\" in Accessibility and the Square "
+                        + "button will open the Draw Launcher app switcher instead.\n\n"
+                        + "If the phone says \"Restricted setting\": open App info for Draw Launcher, tap ⋮, "
+                        + "choose \"Allow restricted settings\", then try again.")
+                .setPositiveButton("Open Accessibility", (d, w) -> {
+                    try {
+                        startActivity(NavAccessibilityService.settingsIntent());
+                    } catch (Exception ignored) {
+                    }
+                })
+                .setNegativeButton("Not now", null)
+                .setNeutralButton("Don't ask again", (d, w) ->
+                        prefs.edit().putBoolean("nav_never_ask", true).apply())
+                .show();
     }
 
     @Override
