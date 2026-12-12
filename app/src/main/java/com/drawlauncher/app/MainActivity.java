@@ -131,6 +131,8 @@ public class MainActivity extends Activity {
     private int iconDp = 58;
     private int iconPx;
     private boolean showLabels = true;
+    private boolean showUninstall;
+    private boolean motion = true;
     private boolean lockLayout;
     private boolean addNewApps = true;
     private boolean suggestionBar;
@@ -197,6 +199,7 @@ public class MainActivity extends Activity {
         pages = new PagesAdapter(this::bindPage);
         pager.setAdapter(pages);
         pager.setOffscreenPageLimit(1);
+        applyMotion();
         pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override
             public void onPageSelected(int position) {
@@ -242,6 +245,9 @@ public class MainActivity extends Activity {
         }
         iconPx = dp(iconDp);
         showLabels = prefs.getBoolean("show_labels", true);
+        showUninstall = prefs.getBoolean("show_uninstall", false);
+        motion = prefs.getBoolean("motion", true);
+        if (pager != null && pages != null) applyMotion();
         lockLayout = prefs.getBoolean("lock_layout", false);
         addNewApps = prefs.getBoolean("add_new_apps", true);
         suggestionBar = prefs.getBoolean("suggestion_bar", false);
@@ -455,6 +461,11 @@ public class MainActivity extends Activity {
     }
 
     private void bindCell(View v, Bitmap icon, String label, int badge) {
+        bindCell(v, icon, label, badge, showLabels);
+    }
+
+    /** Folder contents always show names. */
+    private void bindCell(View v, Bitmap icon, String label, int badge, boolean withLabel) {
         ImageView iv = v.findViewById(R.id.icon);
         ViewGroup.LayoutParams lp = iv.getLayoutParams();
         if (lp.width != iconPx) {
@@ -465,7 +476,8 @@ public class MainActivity extends Activity {
         iv.setImageBitmap(icon);
         TextView tv = v.findViewById(R.id.label);
         tv.setText(label);
-        tv.setVisibility(showLabels ? View.VISIBLE : View.GONE);
+        tv.setVisibility(withLabel ? View.VISIBLE : View.GONE);
+        addPressMotion(v);
         v.setContentDescription(badge > 0 ? label + ", " + badge + " notifications" : label);
 
         TextView b = v.findViewById(R.id.badge);
@@ -1179,12 +1191,14 @@ public class MainActivity extends Activity {
 
         int fCols = 4;
         int fRows = (folder.folderApps.size() + fCols - 1) / fCols;
-        int cellH = cellHeightPx();
+        int cellH = dp(iconDp + 40);
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int maxVisibleRows = Math.max(2, (int) (screenH * 0.65f) / cellH);
         CellLayout grid = new CellLayout(this);
         grid.setGrid(fCols, Math.max(1, fRows));
         for (AppItem a : folder.folderApps) {
             View cell = makeCell(grid);
-            bindCell(cell, a.icon, a.label, badgeFor(a));
+            bindCell(cell, a.icon, a.label, badgeFor(a), true);
             cell.setOnClickListener(v -> {
                 dialog.dismiss();
                 launch(a);
@@ -1200,7 +1214,7 @@ public class MainActivity extends Activity {
         scroll.addView(grid, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, fRows * cellH));
         box.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.min(fRows, 4) * cellH));
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.min(fRows, maxVisibleRows) * cellH));
 
         dialog.setContentView(box);
         Window w = dialog.getWindow();
@@ -1208,8 +1222,16 @@ public class MainActivity extends Activity {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
             w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (!motion) w.setWindowAnimations(0);
         }
         dialog.show();
+        if (motion) {
+            box.setScaleX(0.8f);
+            box.setScaleY(0.8f);
+            box.setAlpha(0f);
+            box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
     }
 
     private void showFolderAppMenu(View anchor, HomeItem folder, AppItem app, Dialog dialog) {
@@ -1235,10 +1257,12 @@ public class MainActivity extends Activity {
             dialog.dismiss();
             openAppInfo(app);
         });
-        menu.add(R.drawable.ic_delete, "Uninstall", () -> {
-            dialog.dismiss();
-            uninstall(app);
-        });
+        if (showUninstall) {
+            menu.add(R.drawable.ic_delete, "Uninstall", () -> {
+                dialog.dismiss();
+                uninstall(app);
+            });
+        }
         Window w = dialog.getWindow();
         showPopup(menu, w != null ? w.getDecorView() : root, anchor);
     }
@@ -1456,7 +1480,11 @@ public class MainActivity extends Activity {
     private void finishDrag() {
         cancelEdge();
         setHover(null);
-        if (dragView != null) dragView.setAlpha(1f);
+        if (dragView != null) {
+            dragView.setAlpha(1f);
+            dragView.setScaleX(1f);
+            dragView.setScaleY(1f);
+        }
         int src = dragSource;
         View anchor = dragView;
         dragSource = -1;
@@ -1476,6 +1504,7 @@ public class MainActivity extends Activity {
 
     private void showPopup(ActionPopup menu, View parent, View anchor) {
         dismissPopup();
+        menu.animated(motion);
         popup = menu.showAt(parent, anchor);
     }
 
@@ -1512,7 +1541,7 @@ public class MainActivity extends Activity {
         } else {
             menu.add(R.drawable.ic_info, "App info", () -> openAppInfo(item.app));
             if (!lockLayout) menu.add(R.drawable.ic_remove, "Remove from Home", () -> hideApp(item.app));
-            menu.add(R.drawable.ic_delete, "Uninstall", () -> uninstall(item.app));
+            if (showUninstall) menu.add(R.drawable.ic_delete, "Uninstall", () -> uninstall(item.app));
         }
         showPopup(menu, root, anchor);
     }
@@ -1522,7 +1551,7 @@ public class MainActivity extends Activity {
         ActionPopup menu = new ActionPopup(this);
         menu.add(R.drawable.ic_info, "App info", () -> openAppInfo(app));
         if (hidden) menu.add(R.drawable.ic_add, "Add to Home screen", () -> unhideApp(app));
-        menu.add(R.drawable.ic_delete, "Uninstall", () -> uninstall(app));
+        if (showUninstall) menu.add(R.drawable.ic_delete, "Uninstall", () -> uninstall(app));
         showPopup(menu, root, anchor);
     }
 
@@ -1536,11 +1565,60 @@ public class MainActivity extends Activity {
                 .add(R.drawable.ic_lock, lockLayout ? "Unlock layout" : "Lock layout", () -> {
                     lockLayout = !lockLayout;
                     prefs.edit().putBoolean("lock_layout", lockLayout).apply();
-                    Toast.makeText(this, lockLayout ? "Home screen layout locked"
-                            : "Home screen layout unlocked", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, lockLayout
+                            ? "Locked: icons and widgets can't be moved"
+                            : "Unlocked: long-press and drag to move", Toast.LENGTH_SHORT).show();
+                })
+                .add(R.drawable.ic_motion, motion ? "Turn off motion" : "Turn on motion", () -> {
+                    motion = !motion;
+                    prefs.edit().putBoolean("motion", motion).apply();
+                    applyMotion();
+                    Toast.makeText(this, motion ? "Motion on" : "Motion off",
+                            Toast.LENGTH_SHORT).show();
                 });
         dismissPopup();
+        menu.animated(motion);
         popup = menu.showAt(root, screenX, screenY);
+    }
+
+    /** Page swipe effect and icon press feedback, only when Motion is on. */
+    private void applyMotion() {
+        if (motion) {
+            pager.setPageTransformer((page, position) -> {
+                float abs = Math.abs(position);
+                page.setAlpha(1f - Math.min(1f, abs) * 0.5f);
+                float scale = 1f - Math.min(1f, abs) * 0.12f;
+                page.setScaleX(scale);
+                page.setScaleY(scale);
+            });
+        } else {
+            pager.setPageTransformer(null);
+            for (int i = 0; i < pages.getItemCount(); i++) {
+                CellLayout cl = pages.pageAt(i);
+                if (cl != null) {
+                    cl.setAlpha(1f);
+                    cl.setScaleX(1f);
+                    cl.setScaleY(1f);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("ClickableViewAccessibility")
+    private void addPressMotion(View v) {
+        v.setOnTouchListener((view, ev) -> {
+            if (!motion) return false;
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    view.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+                    break;
+            }
+            return false;
+        });
     }
 
     private void performHaptic() {

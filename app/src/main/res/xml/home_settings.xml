@@ -48,7 +48,17 @@
         <SwitchPreference
             android:key="lock_layout"
             android:title="Lock Home screen layout"
-            android:summary="Prevent icons from being moved or removed"
+            android:summary="On: icons and widgets can't be moved or removed. Off: long-press and drag to move"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="motion"
+            android:title="Motion"
+            android:summary="Animations when opening folders, pressing icons and swiping pages"
+            android:defaultValue="true" />
+        <SwitchPreference
+            android:key="show_uninstall"
+            android:title="Show Uninstall in menus"
+            android:summary="Off: apps can't be uninstalled from the Home screen"
             android:defaultValue="false" />
         <SwitchPreference
             android:key="suggestion_bar"

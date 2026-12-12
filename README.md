@@ -13,7 +13,7 @@ Home screen pages, with round icons and names, over your own wallpaper.
 - All apps on the Home screen pages: swipe left/right to change page.
 - Long-press and drag an icon to move it; drag to the screen edge to move it to another page.
 - Drop an icon on another icon to make a folder. Tap the folder name to rename it.
-- Long-press an icon without moving it: App info, Remove from Home, Uninstall.
+- Long-press an icon without moving it: App info, Remove from Home.
 - Long-press an empty spot: **Home settings, Widgets, Wallpapers**, Lock layout.
 - **Widgets**: add any widget from your apps, then long-press it to move it, **Resize** it or **Remove** it.
 
@@ -23,7 +23,10 @@ Home screen pages, with round icons and names, over your own wallpaper.
 - **Home screen grid**: 4, 5 or 6 columns. **Show app names** on/off.
 - **Add icon to Home screen** for new apps on/off.
 - **Allow Home screen rotation**.
-- **Lock Home screen layout**.
+- **Lock Home screen layout**: on = nothing can be moved; off = long-press and drag to move.
+- **Motion**: animations for folders, icon presses and page swipes (also in the long-press menu).
+- **Show Uninstall in menus**: off by default, so apps can't be uninstalled from the Home screen.
+- Apps inside folders always show their names.
 - **App suggestion bar**: your most used apps at the top.
 - **Hidden apps** and **Sort apps alphabetically**.
 - **Gestures**: swipe down, swipe up and double tap → Notification panel / App search / Home settings / Nothing.

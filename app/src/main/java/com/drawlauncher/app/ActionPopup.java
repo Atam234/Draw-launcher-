@@ -36,9 +36,15 @@ final class ActionPopup {
 
     private final Context ctx;
     private final List<Action> actions = new ArrayList<>();
+    private boolean animated = true;
 
     ActionPopup(Context ctx) {
         this.ctx = ctx;
+    }
+
+    ActionPopup animated(boolean on) {
+        animated = on;
+        return this;
     }
 
     ActionPopup add(int icon, String title, Runnable run) {
@@ -129,7 +135,7 @@ final class ActionPopup {
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(dp(10));
-        popup.setAnimationStyle(android.R.style.Animation_Dialog);
+        popup.setAnimationStyle(animated ? android.R.style.Animation_Dialog : 0);
         popup.showAtLocation(parent, Gravity.NO_GRAVITY, x, y);
         return popup;
     }
