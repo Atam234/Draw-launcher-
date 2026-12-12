@@ -85,19 +85,36 @@ public class SettingsActivity extends Activity {
                 return true;
             });
             findPreference("recents_test").setOnPreferenceClickListener(p -> {
-                String msg;
-                if (!NavAccessibilityService.isEnabled(getActivity())) {
-                    msg = "Draw Launcher Navigation is off. Turn it on first, then press the Square button and come back here.";
+                boolean on = NavAccessibilityService.isEnabled(getActivity());
+                boolean running = NavAccessibilityService.instance != null;
+                String log = prefs().getString("a11y_log", "");
+                String msg = "Draw Launcher Navigation turned on: " + (on ? "YES" : "NO")
+                        + "\nDraw Launcher Navigation running: " + (running ? "YES" : "NO")
+                        + "\nSquare button opens app switcher: "
+                        + (prefs().getBoolean("recents_button", true) ? "YES" : "NO");
+                if (!on) {
+                    msg += "\n\nTurn on Draw Launcher Navigation in Accessibility first.";
+                } else if (!running) {
+                    msg += "\n\nIt is turned on but the phone stopped it. Turn it off and on again in "
+                            + "Accessibility, and allow Draw Launcher to run in the background "
+                            + "(Settings > Battery > Background power consumption).";
                 } else {
-                    String log = prefs().getString("a11y_log", "");
-                    msg = "Press the Square button, then come back here and take a screenshot of this list.\n\n"
+                    msg += "\n\nPress the Square button, come back here and take a screenshot of this list:\n\n"
                             + (log.isEmpty() ? "(nothing recorded yet)" : log);
                 }
-                new android.app.AlertDialog.Builder(getActivity())
+                android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(getActivity())
                         .setTitle("Recents button test")
                         .setMessage(msg)
-                        .setPositiveButton("OK", null)
-                        .show();
+                        .setPositiveButton("OK", null);
+                if (running) {
+                    b.setNeutralButton("Open switcher now", (d, w) -> {
+                        NavAccessibilityService s = NavAccessibilityService.instance;
+                        if (s != null) s.showSwitcher();
+                    });
+                } else {
+                    b.setNeutralButton("Open Accessibility", (d, w) -> open(NavAccessibilityService.settingsIntent()));
+                }
+                b.show();
                 return true;
             });
             findPreference("default_launcher").setOnPreferenceClickListener(p -> {

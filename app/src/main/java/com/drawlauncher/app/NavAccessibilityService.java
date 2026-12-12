@@ -165,6 +165,7 @@ public class NavAccessibilityService extends AccessibilityService implements Ove
         long now = System.currentTimeMillis();
         if (now - lastRecentsTrigger < 1200 || ui == null) return;
         lastRecentsTrigger = now;
+        log("Draw Launcher", "-> app switcher opened");
         // Leave the broken Recents screen, then show our app switcher on top.
         performGlobalAction(GLOBAL_ACTION_HOME);
         main.postDelayed(() -> {
