@@ -48,7 +48,7 @@
         <SwitchPreference
             android:key="lock_layout"
             android:title="Lock Home screen layout"
-            android:summary="On: icons and widgets can't be moved or removed. Off: long-press and drag to move"
+            android:summary="On: icons and widgets cannot be moved or removed. Off: long-press and drag to move"
             android:defaultValue="false" />
         <SwitchPreference
             android:key="motion"
