@@ -118,7 +118,7 @@ public class NavAccessibilityService extends AccessibilityService implements Ove
             String text = String.valueOf(event.getText()).toLowerCase();
             if (tc != null && tc.toString().contains("Toast")
                     && (otherHomes.contains(tp) || tp.equals("com.android.systemui"))
-                    && prefs.getBoolean("recents_button", true)) {
+                    && prefs.getBoolean("recents_button", false)) {
                 log(tp, "Toast: " + text);
                 if (otherHomes.contains(tp) || text.contains("recent")) onRecentsButton();
             }
@@ -146,7 +146,7 @@ public class NavAccessibilityService extends AccessibilityService implements Ove
      * work on many phones while another launcher is the default. Spot it and show our switcher.
      */
     private boolean isRecentsScreen(String pkg, String cls) {
-        if (!prefs.getBoolean("recents_button", true)) return false;
+        if (!prefs.getBoolean("recents_button", false)) return false;
         if (pkg.equals(getPackageName())) return false;
         String lc = cls.toLowerCase();
         // Quickstep's Recents screen (com.android.quickstep.RecentsActivity), used on Vivo and others.

@@ -83,8 +83,8 @@
         <SwitchPreference
             android:key="recents_button"
             android:title="Square button opens app switcher"
-            android:summary="Needs Draw Launcher Navigation. Pressing the Square (Recents) button opens the Draw Launcher app switcher"
-            android:defaultValue="true" />
+            android:summary="Only if the phone's own Recents screen does not work. Needs Draw Launcher Navigation"
+            android:defaultValue="false" />
         <Preference
             android:key="recents_test"
             android:title="Recents button test"

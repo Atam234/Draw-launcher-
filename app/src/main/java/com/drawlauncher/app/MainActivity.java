@@ -322,7 +322,7 @@ public class MainActivity extends Activity {
     /** The Square (Recents) button only works through Draw Launcher Navigation, so ask for it. */
     private void askForNavigation() {
         if (navAsked || NavAccessibilityService.isEnabled(this)) return;
-        if (!prefs.getBoolean("recents_button", true) || prefs.getBoolean("nav_never_ask", false)) return;
+        if (!prefs.getBoolean("recents_button", false) || prefs.getBoolean("nav_never_ask", false)) return;
         navAsked = true;
         new AlertDialog.Builder(this)
                 .setTitle("Fix the Square button")

@@ -91,7 +91,7 @@ public class SettingsActivity extends Activity {
                 String msg = "Draw Launcher Navigation turned on: " + (on ? "YES" : "NO")
                         + "\nDraw Launcher Navigation running: " + (running ? "YES" : "NO")
                         + "\nSquare button opens app switcher: "
-                        + (prefs().getBoolean("recents_button", true) ? "YES" : "NO");
+                        + (prefs().getBoolean("recents_button", false) ? "YES" : "NO");
                 if (!on) {
                     msg += "\n\nTurn on Draw Launcher Navigation in Accessibility first.";
                 } else if (!running) {
